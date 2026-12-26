@@ -1,23 +1,78 @@
-// 管理后台：概览 / 举报 / 帖子 / 免邮箱申请 / 用户 / 敏感词 / 板块
+// 管理后台（仅管理员）：概览 / 举报 / 帖子 / 评论 / 免邮箱申请 / 用户 / 敏感词 / 板块 / 站点设置 / 操作记录
 import {
-  sb, boot, qs, esc, icon, toast, emptyHtml, loadingHtml,
-  fmtTime, fmtDateTime, fmtDate, isStaff, isAdmin, openModal, closeModal, confirmDialog,
+  sb, CONFIG, boot, qs, esc, icon, toast, emptyHtml, loadingHtml,
+  fmtTime, fmtDateTime, fmtDate, isAdmin, openModal, closeModal, confirmDialog,
+  renderTurnstile, resetTurnstile,
 } from './core.js';
 
 boot('admin', async (ctx) => {
   const root = qs('#admin-root');
-  if (!isStaff(ctx)) {
-    root.innerHTML = emptyHtml('没有权限', '只有管理员和版主可以进入管理后台');
+  // 未登录 / 非管理员：不显示任何后台内容，直接回广场
+  if (!isAdmin(ctx)) { location.replace('/'); return; }
+
+  // 人机验证门禁：每次进入后台都要通过一次 Cloudflare Turnstile
+  if (CONFIG.TURNSTILE_SITE_KEY) {
+    root.innerHTML = `
+      <div class="card card-pad gate-card" id="admin-gate">
+        <div class="gate-crest"><img src="/assets/img/crest.png" alt=""></div>
+        <h2 class="card-title" style="text-align:center">进入管理后台前请完成人机验证</h2>
+        <div class="turnstile-box" id="admin-turnstile"></div>
+        <div class="form-error" id="admin-gate-error" style="text-align:center;min-height:20px"></div>
+        <div class="row" style="justify-content:center;margin-top:4px">
+          <a class="btn btn-ghost btn-sm" href="/">回广场</a>
+        </div>
+      </div>`;
+    let gateWidget = null;
+    try {
+      gateWidget = await renderTurnstile(qs('#admin-turnstile'), {
+        onToken: async (token) => {
+          const errEl = qs('#admin-gate-error');
+          if (errEl) errEl.textContent = '';
+          try {
+            const res = await fetch('/api/verify-turnstile', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token }),
+            });
+            let data = null;
+            try { data = await res.json(); } catch { /* ignore */ }
+            if (!res.ok || !data || !data.ok) {
+              if (errEl) errEl.textContent = (data && data.error) || '人机验证未通过，请重试';
+              resetTurnstile(gateWidget);
+              return;
+            }
+            await startPanel();
+          } catch {
+            if (errEl) errEl.textContent = '验证服务暂时不可用，请稍后再试';
+            resetTurnstile(gateWidget);
+          }
+        },
+        onExpire: () => {
+          const errEl = qs('#admin-gate-error');
+          if (errEl) errEl.textContent = '';
+        },
+      });
+    } catch (e) {
+      const errEl = qs('#admin-gate-error');
+      if (errEl) errEl.textContent = e.message || '人机验证加载失败，请刷新重试';
+    }
     return;
   }
-  const admin = isAdmin(ctx);
+
+  await startPanel();
+
+  async function startPanel() {
   const TABS = [
     ['overview', '概览'],
     ['reports', '举报'],
     ['posts', '帖子'],
     ['comments', '评论'],
     ['apps', '免邮箱申请'],
-    ...(admin ? [['users', '用户'], ['words', '敏感词'], ['boards', '板块'], ['settings', '站点设置'], ['logs', '操作记录']] : []),
+    ['users', '用户'],
+    ['words', '敏感词'],
+    ['boards', '板块'],
+    ['settings', '站点设置'],
+    ['logs', '操作记录'],
   ];
   let current = 'overview';
 
@@ -85,7 +140,7 @@ boot('admin', async (ctx) => {
       <div class="kv-grid">
         ${items.map(([k, v]) => `<div class="kv"><b>${v ?? 0}</b><span>${esc(k)}</span></div>`).join('')}
       </div>
-      <div class="banner" style="margin-top:16px">${icon('shield')}<div>版主可以处理举报和帖子；管理员还能管理用户、敏感词和板块，并审批「免邮箱申请」。匿名帖在后台会显示真实作者，仅用于管理，不要外传。</div></div>`;
+      <div class="banner" style="margin-top:16px">${icon('shield')}<div>管理后台仅管理员可见：未登录或其他账号访问 /admin 会自动跳回广场。匿名帖在后台会显示真实作者，班级/学号只有管理员能看到，仅用于管理，不要外传。</div></div>`;
   }
 
   /* ---------------- 举报 ---------------- */
@@ -290,17 +345,19 @@ boot('admin', async (ctx) => {
   /* ---------------- 免邮箱申请 ---------------- */
   async function renderApps() {
     const { data: apps, error } = await sb.from('profiles')
-      .select('id,username,display_name,apply_note,created_at')
+      .select('id,username,display_name,apply_note,created_at,priv:profile_private(class_name,student_no)')
       .eq('approved', false).order('created_at', { ascending: true });
     if (error) { panel.innerHTML = emptyHtml('加载失败', error.message); return; }
 
     panel.innerHTML = `<h2 class="card-title">免邮箱注册申请</h2>
       ${apps && apps.length ? `<div class="table-wrap"><table class="table">
-        <thead><tr><th>用户名</th><th>昵称</th><th>申请理由</th><th>申请时间</th><th>操作</th></tr></thead>
+        <thead><tr><th>用户名</th><th>昵称</th><th>班级</th><th>学号</th><th>申请理由</th><th>申请时间</th><th>操作</th></tr></thead>
         <tbody>
           ${apps.map((a) => `<tr>
             <td class="nowrap"><b>@${esc(a.username)}</b></td>
             <td class="nowrap">${esc(a.display_name || '')}</td>
+            <td class="nowrap">${esc((a.priv && a.priv.class_name) || '—')}</td>
+            <td class="nowrap">${esc((a.priv && a.priv.student_no) || '—')}</td>
             <td style="max-width:320px">${esc(a.apply_note || '（没填）')}</td>
             <td class="nowrap">${esc(fmtDateTime(a.created_at))}</td>
             <td><div class="actions">
@@ -354,8 +411,8 @@ boot('admin', async (ctx) => {
     panel.innerHTML = `<h2 class="card-title">用户管理</h2>
       <div class="admin-toolbar"><input class="input input-sm" id="user-search" placeholder="搜索用户名 / 昵称"></div>
       <div class="table-wrap"><table class="table">
-        <thead><tr><th>用户</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
-        <tbody id="user-rows"><tr><td colspan="5">${loadingHtml()}</td></tr></tbody>
+        <thead><tr><th>用户</th><th>角色</th><th>班级</th><th>学号</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+        <tbody id="user-rows"><tr><td colspan="7">${loadingHtml()}</td></tr></tbody>
       </table></div>`;
     const tbody = qs('#user-rows');
     let search = '';
@@ -364,7 +421,7 @@ boot('admin', async (ctx) => {
     async function load() {
       const mySeq = ++seq;
       let q = sb.from('profiles')
-        .select('id,username,display_name,role,approved,banned_until,ban_reason,created_at')
+        .select('id,username,display_name,role,approved,banned_until,ban_reason,created_at,priv:profile_private(class_name,student_no)')
         .order('created_at', { ascending: false }).limit(200);
       if (search) {
         const s = search.replace(/[,()%*]/g, ' ').trim();
@@ -372,7 +429,7 @@ boot('admin', async (ctx) => {
       }
       const { data: users, error } = await q;
       if (mySeq !== seq) return;
-      if (error) { tbody.innerHTML = `<tr><td colspan="5" class="muted">${esc(error.message)}</td></tr>`; return; }
+      if (error) { tbody.innerHTML = `<tr><td colspan="7" class="muted">${esc(error.message)}</td></tr>`; return; }
 
       tbody.innerHTML = (users || []).map((u) => {
         const banned = u.banned_until && new Date(u.banned_until) > new Date();
@@ -387,6 +444,8 @@ boot('admin', async (ctx) => {
             ${!u.approved ? ' <span class="badge badge-warn">待审核</span>' : ''}
           </td>
           <td>${roleBadge}</td>
+          <td class="nowrap">${esc((u.priv && u.priv.class_name) || '—')}</td>
+          <td class="nowrap">${esc((u.priv && u.priv.student_no) || '—')}</td>
           <td>${banned
             ? `<span class="badge badge-bad">已封禁</span>${u.ban_reason ? `<div class="small muted">${esc(u.ban_reason)}</div>` : ''}`
             : '<span class="badge badge-ok">正常</span>'}</td>
@@ -403,7 +462,7 @@ boot('admin', async (ctx) => {
               </select>`}
           </div></td>
         </tr>`;
-      }).join('') || '<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">没有匹配的用户</td></tr>';
+      }).join('') || '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">没有匹配的用户</td></tr>';
 
       tbody.querySelectorAll('[data-ban]').forEach((btn) => btn.addEventListener('click', () => {
         const uid = btn.dataset.ban;
@@ -728,4 +787,5 @@ boot('admin', async (ctx) => {
   }
 
   await renderTab();
+  }
 });

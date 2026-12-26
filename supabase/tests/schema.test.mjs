@@ -448,6 +448,41 @@ async function main() {
     assert(typeof st.removed_posts === 'number' && typeof st.sensitive_words === 'number', 'extended admin_stats fields missing');
   });
 
+  await run('guard_profile: private class/student hidden from others, staff read; display_name unique; banned cannot upload', async () => {
+    const uRows = await q(
+      `insert into auth.users (email, raw_user_meta_data) values ('grade@example.com', $1) returning id`,
+      [JSON.stringify({ username: 'grade1', display_name: 'GradeOne', class_name: '高一(3)班', student_no: '20260301' })]
+    );
+    const gid = uRows[0].id;
+    const own = await tx('authenticated', gid, async () => q(`select class_name, student_no from public.profile_private where id = $1`, [gid]));
+    assertEq(own[0].class_name, '高一(3)班');
+    assertEq(own[0].student_no, '20260301');
+    const other = await tx('authenticated', users.bob, async () => q(`select class_name from public.profile_private where id = $1`, [gid]));
+    assertEq(other.length, 0);
+    const staff = await tx('authenticated', users.admin, async () => q(`select class_name, student_no from public.profile_private where id = $1`, [gid]));
+    assertEq(staff[0].student_no, '20260301');
+
+    const avail = await tx('anon', null, async () => q(`select public.is_display_name_available('gradeone') as taken, public.is_display_name_available('FRESHNAME') as free`));
+    assertEq(avail[0].taken, false);
+    assertEq(avail[0].free, true);
+
+    let dupErr = false;
+    try {
+      await q(`insert into auth.users (email, raw_user_meta_data) values ('dup@example.com', $1)`, [JSON.stringify({ username: 'dupname1', display_name: 'gradeone' })]);
+    } catch (e) { dupErr = /duplicate key/i.test(e.message); }
+    assert(dupErr, 'duplicate display_name should fail');
+
+    await tx('authenticated', users.admin, async () => {
+      await q(`update public.profiles set banned_until = now() + interval '1 day', ban_reason = 'x' where id = $1`, [gid]);
+    });
+    await expectError('authenticated', gid, async () => {
+      await q(`insert into storage.objects (bucket_id, name) values ('media', $1)`, [`${gid}/x.webp`]);
+    }, /row-level security/i);
+    await tx('authenticated', users.admin, async () => {
+      await q(`update public.profiles set banned_until = null, ban_reason = null where id = $1`, [gid]);
+    });
+  });
+
   console.log(results.join('\n'));
   console.log(`\n${results.length - failures} passed, ${failures} failed`);
   if (failures) process.exitCode = 1;

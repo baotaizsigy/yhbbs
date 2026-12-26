@@ -22,7 +22,7 @@
         <div class="auth-head">
           <span class="brand-seal"><img src="/assets/img/crest.png" alt="佛山英华学校"></span>
           <h1>登录英华小论坛</h1>
-          <p>邮箱注册的同学填邮箱；免邮箱注册的同学填用户名</p>
+          <p>输入账号、密码和班级学号，并完成人机验证</p>
         </div>
         <form id="login-form" class="auth-form" novalidate>
           <div class="field">
@@ -33,6 +33,17 @@
             <label for="login-password">密码</label>
             <input class="input" id="login-password" type="password" autocomplete="current-password" placeholder="密码" required>
           </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="login-class">班级</label>
+              <input class="input" id="login-class" maxlength="30" placeholder="如：高一(3)班" autocomplete="off" required>
+            </div>
+            <div class="field">
+              <label for="login-student">学号</label>
+              <input class="input" id="login-student" maxlength="20" placeholder="如：20260301" autocomplete="off" required>
+            </div>
+          </div>
+          <div class="turnstile-box" id="login-turnstile"></div>
           <div class="form-error" id="login-error" role="alert"></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit" id="login-submit">登录</button>
         </form>

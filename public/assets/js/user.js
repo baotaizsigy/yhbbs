@@ -97,7 +97,15 @@ boot('', async (ctx) => {
   load(true);
 
   /* ---------- 编辑资料 ---------- */
-  function openEdit() {
+  async function openEdit() {
+    let priv = null;
+    try {
+      const r = await sb.from('profile_private').select('class_name,student_no').eq('id', ctx.user.id).maybeSingle();
+      priv = r.data || null;
+    } catch { priv = null; }
+    const curClass = (priv && priv.class_name) || '';
+    const curNo = (priv && priv.student_no) || '';
+
     openModal(`
       <div class="modal" role="dialog" aria-modal="true" aria-label="编辑资料">
         <button class="icon-btn modal-close" type="button" data-close aria-label="关闭">${icon('close')}</button>
@@ -111,8 +119,19 @@ boot('', async (ctx) => {
             </div>
           </div>
           <div class="field">
-            <label for="pf-name">昵称</label>
+            <label for="pf-name">昵称 <span class="field-hint">（不可与他人重复）</span></label>
             <input class="input" id="pf-name" maxlength="24" value="${esc(profile.display_name || '')}">
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="pf-class">班级</label>
+              <input class="input" id="pf-class" maxlength="30" value="${esc(curClass)}" placeholder="如：高一(3)班">
+            </div>
+            <div class="field">
+              <label for="pf-student">学号</label>
+              <input class="input" id="pf-student" maxlength="20" value="${esc(curNo)}" placeholder="如：20260301">
+            </div>
+            <div class="field-hint" style="grid-column: 1 / -1">班级和学号仅自己和管理员可见，不会公开展示；登录时也会用到</div>
           </div>
           <div class="field">
             <label for="pf-bio">简介 <span class="field-hint">（最多 200 字）</span></label>
@@ -146,19 +165,41 @@ boot('', async (ctx) => {
       e.preventDefault();
       const display_name = qs('#pf-name').value.trim();
       const bio = qs('#pf-bio').value.trim();
+      const className = qs('#pf-class').value.trim();
+      const studentNo = qs('#pf-student').value.trim();
       const errEl = qs('#pf-error');
       if (!display_name) { errEl.textContent = '昵称不能为空'; return; }
+      if (!className) { errEl.textContent = '请填写班级'; return; }
+      if (!studentNo) { errEl.textContent = '请填写学号'; return; }
       const btn = qs('#pf-save');
       btn.disabled = true;
-      const { error } = await sb.from('profiles')
-        .update({ display_name, bio, avatar_url: avatarUrl || null }).eq('id', ctx.user.id);
-      btn.disabled = false;
-      if (error) { errEl.textContent = error.message; return; }
-      closeModal();
-      toast('资料已保存', 'ok');
-      const fresh = await refreshAuth();
-      renderHeader('', fresh);
-      setTimeout(() => location.reload(), 350);
+      try {
+        const { data: nameOk, error: nErr } = await sb.rpc('is_display_name_available', { p_name: display_name });
+        if (nErr) throw nErr;
+        if (!nameOk) { errEl.textContent = '这个昵称已经被别人用了，换一个试试'; return; }
+
+        const { error } = await sb.from('profiles')
+          .update({ display_name, bio, avatar_url: avatarUrl || null }).eq('id', ctx.user.id);
+        if (error) {
+          errEl.textContent = /duplicate|unique/i.test(error.message || '') ? '这个昵称已经被别人用了，换一个试试' : error.message;
+          return;
+        }
+        const { error: pe } = await sb.from('profile_private').upsert(
+          { id: ctx.user.id, class_name: className, student_no: studentNo, updated_at: new Date().toISOString() },
+          { onConflict: 'id' }
+        );
+        if (pe) { errEl.textContent = pe.message || '保存班级学号失败'; return; }
+
+        closeModal();
+        toast('资料已保存', 'ok');
+        const fresh = await refreshAuth();
+        renderHeader('', fresh);
+        setTimeout(() => location.reload(), 350);
+      } catch (err) {
+        errEl.textContent = err?.message || '保存失败，请重试';
+      } finally {
+        btn.disabled = false;
+      }
     });
   }
 });

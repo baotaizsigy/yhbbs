@@ -9,6 +9,9 @@ export const CONFIG = {
   // 免邮箱注册使用的占位邮箱域名（仅用于用户名映射，不会真的发信）
   NOEMAIL_DOMAIN: 'noemail.yinghua.local',
 
+  // Cloudflare Turnstile 人机验证（公开 site key；secret 只配在 Supabase Auth 与 Pages secret 里）
+  TURNSTILE_SITE_KEY: '0x4AAAAAAHCamzw5zQYmVWXL',
+
   // 'snow' 云端雪林壁纸风（默认）| 'paper' 英华纸张风 | 'glass' 深色玻璃风（eigate 同款）
   DEFAULT_THEME: 'snow',
 

@@ -37,8 +37,19 @@
             <div class="field-hint">注册后用户名不能修改，会显示在帖子旁边（匿名帖子除外）</div>
           </div>
           <div class="field">
-            <label for="em-display">昵称 <span class="field-hint">（可选）</span></label>
-            <input class="input" id="em-display" maxlength="24" placeholder="别人看到的名字，不填就用用户名">
+            <label for="em-display">昵称 <span class="field-hint">（必填，不可重复）</span></label>
+            <input class="input" id="em-display" maxlength="24" placeholder="别人看到的名字">
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="em-class">班级</label>
+              <input class="input" id="em-class" maxlength="30" placeholder="如：高一(3)班">
+            </div>
+            <div class="field">
+              <label for="em-student">学号</label>
+              <input class="input" id="em-student" maxlength="20" placeholder="如：20260301">
+            </div>
+            <div class="field-hint" style="grid-column: 1 / -1">班级和学号只有你自己和管理员能看到</div>
           </div>
           <div class="field">
             <label for="em-email">邮箱</label>
@@ -52,6 +63,7 @@
             <label for="em-password2">确认密码</label>
             <input class="input" id="em-password2" type="password" autocomplete="new-password" placeholder="再输一遍密码">
           </div>
+          <div class="turnstile-box" id="em-turnstile"></div>
           <div class="form-error" id="em-error" role="alert"></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit" id="em-submit">注册</button>
         </form>
@@ -65,8 +77,19 @@
             <input class="input" id="ne-username" maxlength="16" autocomplete="username" placeholder="2–16 位，中文/字母/数字/下划线">
           </div>
           <div class="field">
-            <label for="ne-display">昵称 <span class="field-hint">（可选）</span></label>
-            <input class="input" id="ne-display" maxlength="24" placeholder="别人看到的名字，不填就用用户名">
+            <label for="ne-display">昵称 <span class="field-hint">（必填，不可重复）</span></label>
+            <input class="input" id="ne-display" maxlength="24" placeholder="别人看到的名字">
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="ne-class">班级</label>
+              <input class="input" id="ne-class" maxlength="30" placeholder="如：高一(3)班">
+            </div>
+            <div class="field">
+              <label for="ne-student">学号</label>
+              <input class="input" id="ne-student" maxlength="20" placeholder="如：20260301">
+            </div>
+            <div class="field-hint" style="grid-column: 1 / -1">班级和学号只有你自己和管理员能看到</div>
           </div>
           <div class="field">
             <label for="ne-password">密码</label>
@@ -78,8 +101,9 @@
           </div>
           <div class="field">
             <label for="ne-note">申请理由</label>
-            <textarea class="textarea" id="ne-note" rows="3" maxlength="200" placeholder="班级 + 姓名 + 用途，方便管理员核对（如：高一(3)班 张三 想上论坛交流）"></textarea>
+            <textarea class="textarea" id="ne-note" rows="3" maxlength="200" placeholder="补充说明（必填）：为什么没有邮箱、怎么联系你等，方便管理员核对"></textarea>
           </div>
+          <div class="turnstile-box" id="ne-turnstile"></div>
           <div class="form-error" id="ne-error" role="alert"></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit" id="ne-submit">提交申请</button>
         </form>

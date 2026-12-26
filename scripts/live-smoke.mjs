@@ -6,7 +6,23 @@ const SB = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const ANON = process.env.SUPABASE_ANON_KEY || '';
 const SVC = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const SITE = (process.env.SITE_URL || 'https://yhbbs.pages.dev').replace(/\/$/, '');
+const SB_PAT = process.env.SB_PAT || '';
+const SB_REF = process.env.SB_REF || '';
+const TS_TOKEN = process.env.TURNSTILE_BYPASS_TOKEN || '';
 if (!SB || !ANON || !SVC) { console.error('缺少 SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY'); process.exit(1); }
+
+// 启用 Supabase Auth 人机验证后，脚本自己用 Management API 临时关/开（需要 SB_PAT + SB_REF）
+async function setAuthCaptcha(enabled) {
+  if (!SB_PAT || !SB_REF) return false;
+  try {
+    const r = await fetch(`https://api.supabase.com/v1/projects/${SB_REF}/config/auth`, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + SB_PAT, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ security_captcha_enabled: enabled }),
+    });
+    return r.ok;
+  } catch { return false; }
+}
 
 const suffix = Date.now().toString(36).slice(-4);
 const U = { admin: `smk${suffix}a`, user: `smk${suffix}b`, apply: `smk${suffix}c`, reject: `smk${suffix}d` };
@@ -53,8 +69,20 @@ async function deleteUser(id) {
   if (![200, 204, 404].includes(r.status)) console.error('deleteUser failed', id, r.status, r.text.slice(0, 200));
 }
 
+let captchaToggled = false;
+let addedWord = false;
 try {
   /* 0. site + functions basics */
+  captchaToggled = await setAuthCaptcha(false); // 登录/注册的人机验证由 Supabase 校验，脚本测试期间临时关闭
+  // 站长可能在后台改过敏感词：测试前确保 '代考' 在列表里（用 service_role 临时加，结束时删掉）
+  {
+    const ex = await rest('sensitive_words?word=eq.' + encodeURIComponent('代考') + '&select=id');
+    if (!(ex.json || []).length) {
+      const r = await rest('sensitive_words', { method: 'POST', token: SVC, apikey: SVC, headers: { Prefer: 'return=minimal' }, body: { word: '代考' } });
+      addedWord = r.status < 300;
+    }
+  }
+  if (!captchaToggled && (SB_PAT || SB_REF)) console.log('note: could not toggle auth captcha; signup/login may be blocked');
   {
     const r = await req('GET', `${SITE}/`, { apikey: '' });
     check('site / returns 200 with title', r.status === 200 && r.text.includes('英华小论坛'), `HTTP ${r.status}`);
@@ -62,6 +90,12 @@ try {
     check('/api/apply rejects empty body with 400', f.status === 400 && f.json && f.json.ok === false, `HTTP ${f.status} ${f.text.slice(0, 120)}`);
     const rv = await req('POST', `${SITE}/api/review`, { apikey: '', body: {} });
     check('/api/review requires auth (401)', rv.status === 401, `HTTP ${rv.status}`);
+    const vt = await req('POST', `${SITE}/api/verify-turnstile`, { apikey: '', body: { token: 'fake-token-123' } });
+    check('/api/verify-turnstile rejects fake token', vt.status === 403 || vt.status === 400, `HTTP ${vt.status} ${vt.text.slice(0, 100)}`);
+    if (TS_TOKEN) {
+      const vok = await req('POST', `${SITE}/api/verify-turnstile`, { apikey: '', body: { token: TS_TOKEN } });
+      check('/api/verify-turnstile accepts smoke bypass token', vok.status === 200 && vok.json?.ok === true, `HTTP ${vok.status} ${vok.text.slice(0, 100)}`);
+    }
   }
 
   /* 1. signup admin (first user → admin) + regular user */
@@ -203,7 +237,7 @@ try {
   /* 11. noemail apply → pending blocked → non-admin review denied → admin approve → can post */
   // 清掉历史限流记录，避免重复跑脚本触发「同一 IP 24h 限 5 次」（仅 service_role 可做）
   await rest('apply_attempts?id=gt.0', { method: 'DELETE', token: SVC, apikey: SVC });
-  const ap = await req('POST', `${SITE}/api/apply`, { apikey: '', body: { username: U.apply, password: PW, display_name: '申请测试', note: '高二(1)班 测试 申请' } });
+  const ap = await req('POST', `${SITE}/api/apply`, { apikey: '', body: { username: U.apply, password: PW, display_name: '申请测试', class_name: '高二(1)班', student_no: '20260901', note: '测试申请', turnstile_token: TS_TOKEN } });
   check('/api/apply creates pending application', ap.status === 200 && ap.json?.ok === true, `${ap.status} ${ap.text.slice(0, 200)}`);
   {
     const tokenResp = await auth('token?grant_type=password', { method: 'POST', body: { email: `${U.apply}@noemail.yinghua.local`, password: PW } });
@@ -222,12 +256,14 @@ try {
       check('admin /api/review approve ok', approved.status === 200 && approved.json?.ok === true, `${approved.status} ${approved.text.slice(0, 160)}`);
       const after = await rest('posts', { method: 'POST', token: applyToken, body: { board_id: campus.id, author_id: applyId, content: '审核通过后发帖' } });
       check('approved noemail account can post', after.status === 201, `${after.status} ${after.text.slice(0, 160)}`);
+      const pv = await rest(`profile_private?id=eq.${applyId}&select=class_name,student_no`, { token: applyToken });
+      check('apply saved class/student privately', pv.json?.[0]?.class_name === '高二(1)班' && pv.json?.[0]?.student_no === '20260901', JSON.stringify(pv.json));
     }
   }
 
   /* 12. reject flow deletes the user */
   {
-    const ap2 = await req('POST', `${SITE}/api/apply`, { apikey: '', body: { username: U.reject, password: PW, display_name: '拒绝测试', note: '高二(1)班 拒绝测试' } });
+    const ap2 = await req('POST', `${SITE}/api/apply`, { apikey: '', body: { username: U.reject, password: PW, display_name: '拒绝测试', class_name: '高二(2)班', student_no: '20260902', note: '拒绝测试', turnstile_token: TS_TOKEN } });
     check('second apply ok', ap2.status === 200 && ap2.json?.ok === true, `${ap2.status} ${ap2.text.slice(0, 160)}`);
     const prof = (await rest(`profiles?username=eq.${U.reject}&select=id,approved`)).json?.[0];
     if (prof) {
@@ -244,6 +280,8 @@ try {
   failed += 1;
   results.push(`FATAL ${e.stack || e}`);
 } finally {
+  if (captchaToggled) await setAuthCaptcha(true); // 恢复 Supabase Auth 人机验证
+  if (addedWord) await rest('sensitive_words?word=eq.' + encodeURIComponent('代考'), { method: 'DELETE', token: SVC, apikey: SVC });
   // 清理测试数据：删除创建的 auth 用户（profile/帖子/评论/私信/点赞随之级联删除）
   for (const id of [...new Set(created)]) await deleteUser(id);
   const leftover = await rest('profiles?username=like.smk*&select=username');

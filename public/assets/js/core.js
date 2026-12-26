@@ -301,6 +301,13 @@ export function renderHeader(active, ctx) {
     ? `<a class="topnav-link${active === 'admin' ? ' is-active' : ''}" href="/admin.html">管理</a>`
     : '');
 
+  const MOBILE_ICONS = { home: 'home', confession: 'heart', forum: 'board', messages: 'mail', admin: 'shield' };
+  const mobileItems = [...NAV_ITEMS, ...(isStaff(ctx) ? [['admin', '管理', '/admin.html']] : [])];
+  const mobileHtml = mobileItems.map(([key, label, href]) => {
+    const dot = key === 'messages' && profile?.approved ? '<span class="nav-dot" id="nav-unread-m" hidden></span>' : '';
+    return `<a class="mobilenav-link${active === key ? ' is-active' : ''}" href="${href}"><span class="mn-ico">${icon(MOBILE_ICONS[key] || 'home', 20)}${dot}</span><span class="mn-label">${label}</span></a>`;
+  }).join('');
+
   let rightHtml;
   if (user && profile) {
     const name = profile.display_name || profile.username;
@@ -330,7 +337,8 @@ export function renderHeader(active, ctx) {
           </div>
         </div>
       </div>
-    </div>`;
+    </div>
+    <nav class="mobilenav" aria-label="底部导航">${mobileHtml}</nav>`;
 
   qs('#theme-toggle', host)?.addEventListener('click', () => {
     const idx = THEMES.findIndex((x) => x.id === currentTheme());
@@ -353,16 +361,18 @@ export function renderHeader(active, ctx) {
 }
 
 export async function syncUnreadBadge() {
-  const dot = document.getElementById('nav-unread');
-  if (!dot) return;
+  const dots = [document.getElementById('nav-unread'), document.getElementById('nav-unread-m')].filter(Boolean);
+  if (!dots.length) return;
   try {
     const { data } = await sb.rpc('get_unread_count');
-    if (data > 0) {
-      dot.textContent = data > 99 ? '99+' : String(data);
-      dot.hidden = false;
-    } else {
-      dot.hidden = true;
-    }
+    dots.forEach((dot) => {
+      if (data > 0) {
+        dot.textContent = data > 99 ? '99+' : String(data);
+        dot.hidden = false;
+      } else {
+        dot.hidden = true;
+      }
+    });
   } catch { /* ignore */ }
 }
 
@@ -409,6 +419,47 @@ export const loadingHtml = (text = '加载中…') => `
     <span class="sk sk-line w90"></span><span class="sk sk-line w55"></span>
   </div>`;
 export const emptyHtml = (title, sub = '') => `<div class="empty"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+
+/* ---------------- Turnstile 人机验证 ---------------- */
+let _tsPromise = null;
+export function loadTurnstileScript() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (!CONFIG.TURNSTILE_SITE_KEY) return Promise.resolve(null);
+  if (!_tsPromise) {
+    _tsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true;
+      s.defer = true;
+      s.onload = () => resolve(window.turnstile || null);
+      s.onerror = () => reject(new Error('人机验证脚本加载失败，请检查网络后刷新'));
+      document.head.appendChild(s);
+    });
+  }
+  return _tsPromise;
+}
+export async function renderTurnstile(container, { onToken, onExpire } = {}) {
+  if (!container) return null;
+  if (!CONFIG.TURNSTILE_SITE_KEY) { container.innerHTML = ''; container.hidden = true; return null; }
+  const ts = await loadTurnstileScript();
+  if (!ts) return null;
+  container.innerHTML = '';
+  container.hidden = false;
+  const dark = document.documentElement.getAttribute('data-theme') === 'glass';
+  return ts.render(container, {
+    sitekey: CONFIG.TURNSTILE_SITE_KEY,
+    theme: dark ? 'dark' : 'light',
+    language: 'zh-cn',
+    callback: (token) => { if (onToken) onToken(token); },
+    'expired-callback': () => { if (onExpire) onExpire(); },
+    'error-callback': () => { if (onExpire) onExpire(); },
+  });
+}
+export function resetTurnstile(widgetId) {
+  if (widgetId != null && window.turnstile) {
+    try { window.turnstile.reset(widgetId); } catch { /* ignore */ }
+  }
+}
 
 /* ---------------- 上传 ---------------- */
 export async function compressImage(file) {

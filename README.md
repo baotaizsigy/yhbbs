@@ -7,6 +7,8 @@
 英华同学自己的校园论坛：广场、匿名表白墙、论坛板块、投票帖、图片、评论点赞、私信、管理后台。
 前端是零构建的原生 HTML/CSS/JS 静态多页，后端用 Supabase（Auth + Postgres + Storage + RLS），托管在 Cloudflare Pages（含 2 个 Pages Functions 处理免邮箱注册和审批）。
 
+手机端（≤720px）：顶部只留校徽 logo + 主题/用户区，广场 / 表白墙 / 论坛 / 私信四个导航固定在屏幕底部（管理员多一个「管理」，带未读红点）。
+
 界面自带三套主题，顶栏主题按钮循环切换（也可用 `?theme=snow` / `?theme=paper` / `?theme=glass` 预览）：
 
 - **snow**：云端雪林壁纸风（默认）——壁纸铺满背景 + 毛玻璃卡片 + 飘落花瓣/雪点粒子（`assets/img/wallpaper.jpg`）
@@ -26,8 +28,8 @@
 | 发帖 `/compose.html` | 标题、正文、最多 9 张图（浏览器端自动压缩）、匿名开关、投票（2–10 选项） |
 | 私信 `/messages.html` | 会话列表、未读数、4 秒轮询新消息、Enter 发送 |
 | 用户 `/user.html?username=` | 资料、帖子、编辑头像/昵称/简介、发私信 |
-| 登录/注册 | 邮箱+密码（Supabase Auth）；免邮箱申请（`/api/apply`，管理员审批） |
-| 管理后台 `/admin.html` | 概览、举报、帖子、评论、免邮箱申请、用户、敏感词、板块、站点设置、操作记录（详见下文） |
+| 登录/注册 | 邮箱+密码（Supabase Auth）；注册/登录都要填**班级+学号**并过 **Cloudflare Turnstile 人机验证**；免邮箱申请（`/api/apply`）；邮箱/用户名/昵称均不可重复 |
+| 管理后台 `/admin.html` | **仅管理员可进**：未登录或非管理员访问自动跳回广场，进入前还要过 Turnstile 门禁；概览、举报、帖子、评论、免邮箱申请、用户（含班级/学号、封禁+原因）、敏感词、板块、站点设置、操作记录 |
 
 ## 目录
 
@@ -44,10 +46,11 @@ public/                 静态站点（CF Pages 输出目录）
   assets/img/               crest.png 校徽、logo.png 全称 logo、wallpaper.jpg 壁纸、图标
   assets/vendor/supabase.js supabase-js v2 UMD（本地自带，不依赖外网 CDN）
   _headers manifest.webmanifest robots.txt
-functions/api/apply.js    免邮箱注册申请（校验 + 限流 + service_role 建号，待审核）
+functions/api/apply.js    免邮箱注册申请（校验 + Turnstile + 限流 + service_role 建号，待审核）
 functions/api/review.js   管理员审批（通过 / 拒绝并删除）
+functions/api/verify-turnstile.js  后台入口 / 通用 Turnstile 服务端校验
 supabase/schema.sql       全部表、视图、触发器、RPC、RLS、Storage 策略、种子数据
-supabase/migrations/      增量迁移（20261226_admin_ext.sql：站点设置 + 操作记录 + 扩展统计）
+supabase/migrations/      增量迁移（20261226_admin_ext.sql、20261227_guard_profile.sql）
 supabase/tests/           PGlite schema 行为测试 + 静态站自检脚本
 scripts/apply-schema.mjs  用 Management API 执行 schema.sql
 scripts/live-smoke.mjs    线上端到端回归（29 项）
@@ -114,6 +117,18 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 3. 普通同学：有邮箱走「邮箱注册」；没邮箱在注册页切到「免邮箱申请」，填 用户名/密码/昵称/申请理由 → 管理员在后台「免邮箱申请」里通过或拒绝。
 4. 免邮箱账号的登录方式：登录框填**用户名** + 密码（前端映射成 `用户名@noemail.yinghua.local` 走 Supabase Auth）；待审核账号可以登录，但发帖/评论/私信会被 RLS 拦住，页面顶部会显示「等待审核」。
 
+## 账号与安全规则
+
+- **人机验证（Cloudflare Turnstile）**：widget 建在 CF 账号下，域名 `yhbbs.pages.dev`，site key 写在 `public/assets/js/config.js` 的 `TURNSTILE_SITE_KEY`。
+  - 注册 / 登录：由 Supabase Auth 校验（Dashboard → Auth 已开启 Turnstile，secret 存在 Supabase 配置里）；
+  - 免邮箱申请 `/api/apply`、后台入口 `/api/verify-turnstile`：由 Pages Functions 用 `TURNSTILE_SECRET_KEY` 服务端校验；
+  - 进入 `/admin` 每次都要过一次 Turnstile 门禁；
+  - `TURNSTILE_BYPASS_TOKEN` 是给自动化回归脚本用的旁路令牌（不配置即关闭）。
+- **班级 / 学号**：注册（邮箱注册与免邮箱申请）和登录都必填；存在独立私密表 `profile_private`，RLS 只允许本人和 staff 读取，公开接口查不到；登录时若账号登记过班级/学号，必须与输入的完全一致；后台「用户」「免邮箱申请」里可以看到；历史账号（如站长早期注册的）没有记录时不拦登录，可在「编辑资料」里补填。
+- **唯一性**：邮箱唯一（Supabase Auth）；用户名唯一（`profiles.username` 唯一索引）；昵称唯一（`lower(display_name)` 唯一索引，注册前用 `is_display_name_available` RPC 预检 + 数据库兜底）。
+- **封禁**：后台封禁时可填写原因（1 天 / 7 天 / 30 天 / 永久），原因会显示在对方页面顶部横幅；封禁（或待审核）账号不能发帖、评论、点赞、投票、私信、举报、上传图片、修改资料——全部由 RLS / 触发器 / RPC 在数据库层拦截。
+- **后台访问控制**：`/admin` 仅 `role = admin` 可进；未登录或普通用户访问由页面脚本立即 `location.replace('/')` 跳回广场。
+
 ## 管理后台（`/admin.html`）
 
 - **概览**：用户、已发布帖子/评论、待处理举报、待审核申请、私信、已移除帖子/评论、封禁中用户、敏感词数量
@@ -126,7 +141,7 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - **板块**（仅 admin）：新增、编辑（名称 / 描述 / 图标字 / 排序）、启用 / 停用
 - **站点设置**（仅 admin）：首页广场副标题、小站公告（首页右侧卡片实时读取 `site_settings`）
 - **操作记录**（仅 admin）：最近 150 条管理动作审计（删除、封禁、改角色、审批、改设置等都有记录，存 `admin_logs`）
-- 版主（mod）可见：概览、举报、帖子、评论、免邮箱申请
+- 后台仅管理员（`role = admin`）可进入；版主（mod）在数据层仍可处理实习内容，但 `/admin` 页面会跳回广场
 
 ## 权限与安全（都在 `supabase/schema.sql`）
 
@@ -138,15 +153,17 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - 未来需要动 schema 时直接重跑 `supabase/schema.sql`（幂等，不会清数据）。
 
 本地验证：
-- `supabase/tests/schema.test.mjs`：PGlite（WASM 版 Postgres）跑完整 schema + 21 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
+- `supabase/tests/schema.test.mjs`：PGlite（WASM 版 Postgres）跑完整 schema + 22 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
 - `supabase/tests/validate-site.py`：静态自检（HTML 资源引用、JS 导入导出、页面 id、CSS 花括号）；
-- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 29 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/免邮箱申请与审批），结束时自动删除 `smk*` 测试账号；站点已有真实管理员时会用 service_role 临时把测试账号提权（随测试账号一起删）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
+- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 32 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/人机验证接口/免邮箱申请与审批/班级学号），结束时自动删除 `smk*` 测试账号；需要 `.dev.vars` 里有 `SB_PAT`、`SB_REF`（脚本临时关闭/恢复 Supabase Auth 人机验证）和 `TURNSTILE_BYPASS_TOKEN`（Pages 端旁路）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
 
 ## 常见问题
 
 - **注册后登录提示邮箱没验证**：Supabase 关了 Confirm email 就不会出现；如果开着，点确认邮件里的链接。
 - **免邮箱申请提交报 500 / 「服务端未配置」**：Pages 项目还没设 `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` secret，或本地没建 `.dev.vars`。
 - **管理员审批报 401/403**：登录态过期，重新登录；或调用者不是 admin（只有 admin 能审批，版主不行）。
+- **人机验证转圈 / 加载失败**：检查 `config.js` 的 `TURNSTILE_SITE_KEY` 对应 widget 的域名列表包含当前访问域名；Pages 项目的 `TURNSTILE_SECRET_KEY` / `TURNSTILE_BYPASS_TOKEN` secret 是否设置后重新部署过（secret 改动需重新 deploy 才生效）。
+- **页面提示「请先完成人机验证」**：等 Turnstile 小框自动打勾后再点提交；如果被重置（比如密码错了），重新等它跑完即可。
 - **想换站名/默认主题**：改 `public/assets/js/config.js` 里的 `SITE_NAME`、`DEFAULT_THEME`（`snow` / `paper` / `glass`），以及各 HTML 的 `<title>`。
 - **主题**：顶栏主题按钮循环切换 snow（默认壁纸）/ paper（英华纸张）/ glass（深色玻璃）；链接后加 `?theme=paper` 之类可强制预览并记住。
 - **样式**：全部在 `public/assets/css/style.css`，三套主题各一节 token（`[data-theme="snow|paper|glass"]`），末尾「v2 视觉升级」一节是校徽 / hero / 动效 / 骨架屏。

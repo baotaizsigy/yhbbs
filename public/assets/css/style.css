@@ -942,3 +942,47 @@ main.page > *:nth-child(3) { animation-delay: .12s; }
   [data-theme] .brand-seal { height: 32px; }
   .footer-logo { height: 34px; }
 }
+
+
+/* ---------- 移动端：顶栏只留 logo + 用户，四个导航按钮沉到底部 ---------- */
+.mobilenav { display: none; }
+@media (max-width: 720px) {
+  .topnav { display: none !important; }
+  .topbar-row { justify-content: space-between; }
+  .topbar-right { margin-left: auto; }
+  body { padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+  .mobilenav {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--header-bg); border-top: var(--header-border);
+    backdrop-filter: var(--header-blur); -webkit-backdrop-filter: var(--header-blur);
+    box-shadow: 0 -14px 36px -24px rgba(40, 50, 90, .5);
+    animation: mobile-nav-in .42s cubic-bezier(.2, .8, .3, 1) both;
+  }
+  .mobilenav-link {
+    flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 2px 4px;
+    color: var(--text-muted); font-size: 11.5px; font-weight: 600; text-decoration: none;
+    border-radius: 14px; position: relative;
+    transition: color .2s, background .25s, transform .2s cubic-bezier(.3, 1.5, .5, 1);
+  }
+  .mobilenav-link .mn-ico { position: relative; display: inline-grid; place-items: center; font-size: 20px; line-height: 1; }
+  .mobilenav-link .nav-dot { position: absolute; top: -5px; right: -14px; margin: 0; font-size: 9.5px; min-width: 15px; height: 15px; padding: 0 3px; }
+  .mobilenav-link.is-active { color: var(--accent); background: var(--accent-soft); }
+  .mobilenav-link:active { transform: scale(.93); }
+  .site-footer { padding-bottom: 28px; }
+  [data-theme="snow"] .mobilenav { background: rgba(255, 255, 255, .74); border-top: 1px solid rgba(255, 255, 255, .85); }
+}
+@keyframes mobile-nav-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+
+/* ---------- 表单双列 + 人机验证容器 ---------- */
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 420px) { .field-row { grid-template-columns: 1fr; } }
+.turnstile-box { display: flex; justify-content: center; min-height: 65px; }
+.turnstile-box[hidden] { display: none; }
+
+
+/* ---------- 后台人机验证门禁 ---------- */
+.gate-card { max-width: 480px; margin: 30px auto; display: grid; gap: 14px; justify-items: center; animation: page-in .45s cubic-bezier(.2, .7, .3, 1) both; }
+.gate-crest img { height: 92px; width: auto; filter: drop-shadow(0 10px 22px rgba(60, 40, 40, .25)); animation: crest-float 6s ease-in-out infinite; }
+.gate-card .turnstile-box { width: 100%; }
