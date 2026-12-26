@@ -322,7 +322,10 @@ export function renderHeader(active, ctx) {
         </button>
         <div class="user-menu" id="user-menu" hidden>
           <div class="user-menu-band">
-            <span class="user-menu-handle">@${esc(profile.username)}</span>
+            <div class="user-menu-id">
+              <b class="user-menu-name">${esc(name)}</b>
+              <span class="user-menu-handle">@${esc(profile.username)}</span>
+            </div>
           </div>
           <div class="user-menu-list">
             <a class="user-menu-item" style="--i:0" href="/user.html?username=${encodeURIComponent(profile.username)}">${icon('user')}<span>个人资料</span></a>
