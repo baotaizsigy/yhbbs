@@ -82,9 +82,9 @@ button { cursor: pointer; background: none; border: none; }
   --header-border: 1px solid rgba(255, 255, 255, .8);
   --header-shadow: 0 14px 44px -20px rgba(74, 94, 156, .5);
   --header-radius: 18px;
-  --header-margin: 12px auto 0;
-  --header-top: 10px;
-  --header-max: 1160px;
+  --header-max: 1040px;
+  --header-top: 6px;
+  --header-margin: 6px auto 0;
   --header-blur: blur(22px) saturate(150%);
 
   --card-border: 1px solid rgba(255, 255, 255, .76);
@@ -214,9 +214,9 @@ button { cursor: pointer; background: none; border: none; }
   --header-border: 1px solid var(--line);
   --header-shadow: 0 14px 40px rgba(0, 0, 0, .35);
   --header-radius: 18px;
-  --header-margin: 12px auto 0;
-  --header-top: 10px;
-  --header-max: 1160px;
+  --header-margin: 6px auto 0;
+  --header-top: 6px;
+  --header-max: 1040px;
   --header-blur: blur(22px) saturate(140%);
 
   --card-border: 1px solid var(--line);
@@ -769,7 +769,8 @@ body { background-position: var(--bg-pos, center); }
 
 /* ---------- 动效画布 & 层级 ---------- */
 #yh-fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
-#site-header, body > main, body > footer, body > .skip { position: relative; z-index: 2; }
+body > main, body > footer { position: relative; z-index: 2; }
+#site-header { position: relative; z-index: 40; }
 
 /* ---------- 校徽（顶栏 / 登录 / 页脚） ---------- */
 [data-theme] .brand-seal {
@@ -986,3 +987,62 @@ main.page > *:nth-child(3) { animation-delay: .12s; }
 .gate-card { max-width: 480px; margin: 30px auto; display: grid; gap: 14px; justify-items: center; animation: page-in .45s cubic-bezier(.2, .7, .3, 1) both; }
 .gate-crest img { height: 92px; width: auto; filter: drop-shadow(0 10px 22px rgba(60, 40, 40, .25)); animation: crest-float 6s ease-in-out infinite; }
 .gate-card .turnstile-box { width: 100%; }
+
+
+/* ============================================================
+   v3：顶栏对齐/滚动隐藏、头像下拉菜单、站长徽章、个人主页按钮下移
+   ============================================================ */
+
+/* 顶栏：下滑隐藏（向上滑出），上拉回来显示 */
+.topbar { transition: transform .38s cubic-bezier(.2, .8, .3, 1); will-change: transform; }
+.topbar.is-hidden { transform: translateY(calc(-100% - 30px)); }
+.topbar-inner { position: relative; }
+
+/* 站长标识（绿色） */
+.badge-owner { background: #d9f2e0; color: #0f7a3d; border: 1px solid rgba(15, 122, 61, .28); }
+[data-theme="glass"] .badge-owner { background: rgba(80, 220, 140, .16); color: #7fe0a8; border-color: rgba(127, 224, 168, .35); }
+[data-theme="snow"] .badge-owner { background: rgba(30, 150, 80, .15); color: #0d7a3d; border-color: rgba(13, 122, 61, .25); }
+.user-chip .badge-owner { padding: 1px 6px; font-size: 10.5px; line-height: 1.4; }
+
+/* 头像下拉菜单：点头像 → 头像下移、主题按钮右移补位 */
+.user-area { position: relative; display: inline-flex; align-items: center; }
+.user-chip {
+  position: relative; z-index: 2; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 500;
+  transition: transform .34s cubic-bezier(.2, .8, .3, 1), background .2s, border-color .2s, box-shadow .25s;
+}
+#theme-toggle { transition: transform .34s cubic-bezier(.2, .8, .3, 1), background .18s, color .18s, border-color .18s; }
+.topbar-inner.is-user-open { z-index: 80; }
+.topbar-inner.is-user-open #theme-toggle { transform: translateX(calc(var(--chip-w, 0px) + 8px)); }
+.topbar-inner.is-user-open .user-chip {
+  transform: translateY(56px) scale(1.03);
+  background: var(--modal-bg); border-color: var(--line-strong); box-shadow: var(--shadow-lg);
+}
+.user-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 1;
+  min-width: 200px; padding: 8px; display: grid; gap: 2px;
+  background: var(--modal-bg); border: var(--card-border); border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  animation: menu-pop .26s cubic-bezier(.2, .9, .3, 1) both;
+}
+.user-menu[hidden] { display: none; }
+.user-menu-head { display: grid; gap: 1px; padding: 50px 10px 8px; border-bottom: 1px dashed var(--line); margin-bottom: 5px; }
+.user-menu-head b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-menu-head span { font-size: 12px; color: var(--text-muted); }
+.user-menu-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+  padding: 9px 11px; border-radius: 11px; font-size: 13.5px; font-weight: 500;
+  color: var(--text-dim); text-decoration: none; transition: background .18s, color .18s, transform .18s;
+}
+.user-menu-item:hover { background: var(--surface-2); color: var(--text); transform: translateX(2px); }
+.user-menu-item .icon { font-size: 16px; }
+@keyframes menu-pop { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* 个人主页：操作按钮移到资料卡下方，不再挤昵称/简介 */
+.profile-head { margin-bottom: 10px; }
+.profile-actions-below { justify-content: flex-end; margin: 0 0 16px; padding: 0 4px; }
+
+@media (max-width: 720px) {
+  .topbar-inner.is-user-open .user-chip { transform: translateY(52px) scale(1.03); }
+  .user-menu { min-width: 188px; }
+  .profile-actions-below { justify-content: flex-start; }
+}

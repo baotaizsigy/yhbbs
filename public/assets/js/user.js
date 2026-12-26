@@ -3,7 +3,7 @@ import {
   sb, CONFIG, boot, qs, esc, param, fmtDate, avatarHtml, icon, toast, emptyHtml,
   loadingHtml, postCardHtml, markLikedPosts, bindPostCardEvents, getProfileByUsername,
   refreshAuth, renderHeader, accountNoticeHtml, isStaff, canPost, loginUrl,
-  uploadMedia, openModal, closeModal,
+  uploadMedia, openModal, closeModal, ownerBadge,
 } from './core.js';
 
 boot('', async (ctx) => {
@@ -31,18 +31,19 @@ boot('', async (ctx) => {
       <div class="profile-info">
         <div class="profile-name">
           ${esc(profile.display_name || profile.username)}
+          ${profile.is_owner ? ownerBadge() : ''}
           ${roleBadge}
           ${!profile.approved && (self || staff) ? '<span class="badge badge-warn">待审核</span>' : ''}
         </div>
         <div class="profile-handle">@${esc(profile.username)} · ${fmtDate(profile.created_at)} 加入</div>
         ${profile.bio ? `<div class="profile-bio">${esc(profile.bio)}</div>` : ''}
       </div>
-      <div class="profile-actions">
-        ${self ? `<button class="btn btn-ghost btn-sm" type="button" id="edit-profile-btn">${icon('edit')}编辑资料</button>` : ''}
-        ${!self && ctx.user && canPost(ctx) ? `<a class="btn btn-primary btn-sm" href="/messages.html?to=${encodeURIComponent(profile.username)}">${icon('mail')}发私信</a>` : ''}
-        ${!self && !ctx.user ? `<a class="btn btn-ghost btn-sm" href="${loginUrl()}">登录后发私信</a>` : ''}
-      </div>
     </section>
+    <div class="profile-actions profile-actions-below">
+      ${self ? `<button class="btn btn-ghost btn-sm" type="button" id="edit-profile-btn">${icon('edit')}编辑资料</button>` : ''}
+      ${!self && ctx.user && canPost(ctx) ? `<a class="btn btn-primary btn-sm" href="/messages.html?to=${encodeURIComponent(profile.username)}">${icon('mail')}发私信</a>` : ''}
+      ${!self && !ctx.user ? `<a class="btn btn-ghost btn-sm" href="${loginUrl()}">登录后发私信</a>` : ''}
+    </div>
     ${self ? `<div style="margin-bottom:14px">${accountNoticeHtml(ctx)}</div>` : ''}`;
 
   qs('#edit-profile-btn')?.addEventListener('click', openEdit);

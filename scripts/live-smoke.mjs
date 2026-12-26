@@ -74,6 +74,7 @@ let addedWord = false;
 try {
   /* 0. site + functions basics */
   captchaToggled = await setAuthCaptcha(false); // 登录/注册的人机验证由 Supabase 校验，脚本测试期间临时关闭
+  await rest('auth_rate_limits?id=gt.0', { method: 'DELETE', token: SVC, apikey: SVC }); // 清空登录/注册限流记录
   // 站长可能在后台改过敏感词：测试前确保 '代考' 在列表里（用 service_role 临时加，结束时删掉）
   {
     const ex = await rest('sensitive_words?word=eq.' + encodeURIComponent('代考') + '&select=id');
@@ -276,12 +277,24 @@ try {
       check('rejected user profile exists before reject', false, 'profile not found after apply');
     }
   }
+  /* 13. IP 限流：15 分钟内登录/注册合计最多 3 次，第 4 次 429 */
+  {
+    await rest('auth_rate_limits?id=gt.0', { method: 'DELETE', token: SVC, apikey: SVC });
+    const codes = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await req('POST', `${SITE}/api/auth-rate`, { apikey: '', body: { action: i % 2 ? 'register' : 'login' } });
+      codes.push(r.status);
+    }
+    check('auth-rate allows 3 then 429 on 4th', JSON.stringify(codes) === '[200,200,200,429]', JSON.stringify(codes));
+    await rest('auth_rate_limits?id=gt.0', { method: 'DELETE', token: SVC, apikey: SVC });
+  }
 } catch (e) {
   failed += 1;
   results.push(`FATAL ${e.stack || e}`);
 } finally {
   if (captchaToggled) await setAuthCaptcha(true); // 恢复 Supabase Auth 人机验证
   if (addedWord) await rest('sensitive_words?word=eq.' + encodeURIComponent('代考'), { method: 'DELETE', token: SVC, apikey: SVC });
+  await rest('auth_rate_limits?id=gt.0', { method: 'DELETE', token: SVC, apikey: SVC }).catch(() => {});
   // 清理测试数据：删除创建的 auth 用户（profile/帖子/评论/私信/点赞随之级联删除）
   for (const id of [...new Set(created)]) await deleteUser(id);
   const leftover = await rest('profiles?username=like.smk*&select=username');

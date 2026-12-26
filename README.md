@@ -7,7 +7,11 @@
 英华同学自己的校园论坛：广场、匿名表白墙、论坛板块、投票帖、图片、评论点赞、私信、管理后台。
 前端是零构建的原生 HTML/CSS/JS 静态多页，后端用 Supabase（Auth + Postgres + Storage + RLS），托管在 Cloudflare Pages（含 2 个 Pages Functions 处理免邮箱注册和审批）。
 
-手机端（≤720px）：顶部只留校徽 logo + 主题/用户区，广场 / 表白墙 / 论坛 / 私信四个导航固定在屏幕底部（管理员多一个「管理」，带未读红点）。
+导航交互：
+- 向下滚动时顶栏从上方滑出隐藏，向上滑回来重新显示；
+- 点顶栏头像 → 头像下移、左边主题按钮右移补位，展开「个人资料 / 退出登录」菜单（点空白或 Esc 收起）；
+- 手机端（≤720px）：顶部只留校徽 logo + 主题/用户区，广场 / 表白墙 / 论坛 / 私信四个导航固定在屏幕底部（管理员多一个「管理」，带未读红点）；
+- PC 端顶栏胶囊宽度 1040px，与下面卡片左右边缘完全对齐。
 
 界面自带三套主题，顶栏主题按钮循环切换（也可用 `?theme=snow` / `?theme=paper` / `?theme=glass` 预览）：
 
@@ -23,7 +27,7 @@
 | --- | --- |
 | 广场 `/` | 最新/热门、搜索、点赞、举报 |
 | 表白墙 `/confession.html` | 匿名发帖，每条帖子生成随机代号；员工后台可见真实作者 |
-| 论坛 `/forum.html` `/board.html?slug=` | 板块：校园生活、学习交流、社团活动、二手闲置、失物招领、意见建议 |
+| 论坛 `/forum.html` `/board.html?slug=` | 板块：华友杂谈（第一）、校园生活、情投一华、学习交流、社团活动、失物招领、意见建议（原「二手闲置」已下线） |
 | 帖子 `/post.html?id=` | 正文、图片灯箱、投票（可改票）、评论/回复/点赞、作者编辑删除、版主移除/恢复/置顶 |
 | 发帖 `/compose.html` | 标题、正文、最多 9 张图（浏览器端自动压缩）、匿名开关、投票（2–10 选项） |
 | 私信 `/messages.html` | 会话列表、未读数、4 秒轮询新消息、Enter 发送 |
@@ -49,8 +53,9 @@ public/                 静态站点（CF Pages 输出目录）
 functions/api/apply.js    免邮箱注册申请（校验 + Turnstile + 限流 + service_role 建号，待审核）
 functions/api/review.js   管理员审批（通过 / 拒绝并删除）
 functions/api/verify-turnstile.js  后台入口 / 通用 Turnstile 服务端校验
+functions/api/auth-rate.js        登录/注册 IP 限流（每 IP 15 分钟 3 次，登录+注册合并计数）
 supabase/schema.sql       全部表、视图、触发器、RPC、RLS、Storage 策略、种子数据
-supabase/migrations/      增量迁移（20261226_admin_ext.sql、20261227_guard_profile.sql）
+supabase/migrations/      增量迁移（20261226_admin_ext.sql、20261227_guard_profile.sql、20261228_rate_boards_owner.sql）
 supabase/tests/           PGlite schema 行为测试 + 静态站自检脚本
 scripts/apply-schema.mjs  用 Management API 执行 schema.sql
 scripts/live-smoke.mjs    线上端到端回归（29 项）
@@ -128,6 +133,8 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - **唯一性**：邮箱唯一（Supabase Auth）；用户名唯一（`profiles.username` 唯一索引）；昵称唯一（`lower(display_name)` 唯一索引，注册前用 `is_display_name_available` RPC 预检 + 数据库兜底）。
 - **封禁**：后台封禁时可填写原因（1 天 / 7 天 / 30 天 / 永久），原因会显示在对方页面顶部横幅；封禁（或待审核）账号不能发帖、评论、点赞、投票、私信、举报、上传图片、修改资料——全部由 RLS / 触发器 / RPC 在数据库层拦截。
 - **后台访问控制**：`/admin` 仅 `role = admin` 可进；未登录或普通用户访问由页面脚本立即 `location.replace('/')` 跳回广场。
+- **IP 限流**：每个 IP 15 分钟内最多登录 + 注册（含免邮箱申请）共 3 次。登录/邮箱注册提交前调 `/api/auth-rate` 记一次，免邮箱申请在 `/api/apply` 里共用同一张 `auth_rate_limits` 表；超限返回 429 并提示还需等待几分钟。
+- **站长标识**：`profiles.is_owner = true` 的账号在全站名字旁显示绿色「站长」徽章（帖子、评论、资料页、顶栏头像、后台用户表）；已为 `eirra` 设置。要换人执行 `update public.profiles set is_owner = true where username = 'xxx';`（`post_feed` / `comment_feed` 视图已带 `author_is_owner`，匿名帖仍然脱敏）。
 
 ## 管理后台（`/admin.html`）
 
@@ -153,9 +160,9 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - 未来需要动 schema 时直接重跑 `supabase/schema.sql`（幂等，不会清数据）。
 
 本地验证：
-- `supabase/tests/schema.test.mjs`：PGlite（WASM 版 Postgres）跑完整 schema + 22 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
+- `supabase/tests/schema.test.mjs`：PGlite（WASM 版 Postgres）跑完整 schema + 23 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
 - `supabase/tests/validate-site.py`：静态自检（HTML 资源引用、JS 导入导出、页面 id、CSS 花括号）；
-- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 32 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/人机验证接口/免邮箱申请与审批/班级学号），结束时自动删除 `smk*` 测试账号；需要 `.dev.vars` 里有 `SB_PAT`、`SB_REF`（脚本临时关闭/恢复 Supabase Auth 人机验证）和 `TURNSTILE_BYPASS_TOKEN`（Pages 端旁路）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
+- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 33 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/人机验证接口/免邮箱申请与审批/班级学号/IP 限流 3 次后 429），结束时自动删除 `smk*` 测试账号；需要 `.dev.vars` 里有 `SB_PAT`、`SB_REF`（脚本临时关闭/恢复 Supabase Auth 人机验证）和 `TURNSTILE_BYPASS_TOKEN`（Pages 端旁路）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
 
 ## 常见问题
 
@@ -166,5 +173,6 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - **页面提示「请先完成人机验证」**：等 Turnstile 小框自动打勾后再点提交；如果被重置（比如密码错了），重新等它跑完即可。
 - **想换站名/默认主题**：改 `public/assets/js/config.js` 里的 `SITE_NAME`、`DEFAULT_THEME`（`snow` / `paper` / `glass`），以及各 HTML 的 `<title>`。
 - **主题**：顶栏主题按钮循环切换 snow（默认壁纸）/ paper（英华纸张）/ glass（深色玻璃）；链接后加 `?theme=paper` 之类可强制预览并记住。
-- **样式**：全部在 `public/assets/css/style.css`，三套主题各一节 token（`[data-theme="snow|paper|glass"]`），末尾「v2 视觉升级」一节是校徽 / hero / 动效 / 骨架屏。
+- **样式**：全部在 `public/assets/css/style.css`，三套主题各一节 token（`[data-theme="snow|paper|glass"]`），末尾「v2 视觉升级」是校徽 / hero / 动效 / 骨架屏，「v3」是顶栏滚动隐藏、头像下拉菜单、站长徽章、个人主页按钮下移。
+- **改板块**：后台「板块」可增删改停用；默认板块种子在 `supabase/schema.sql` 的 `insert into public.boards` 处。
 - **动画**：`assets/js/fx.js`（飘落花瓣和雪点，切主题自动换配色，减少动效偏好下自动关闭）；CSS 里有卡片错峰进场、hover 抬升、按钮扫光、点赞心形弹跳、投票进度动画、骨架屏等。

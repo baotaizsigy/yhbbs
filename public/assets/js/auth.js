@@ -43,8 +43,28 @@ function initLogin(ctx) {
     if (!className || !studentNo) { errEl.textContent = '请填写班级和学号'; return; }
     if (CONFIG.TURNSTILE_SITE_KEY && !tsToken) { errEl.textContent = '请先完成人机验证'; return; }
 
-    const email = idInput.includes('@') ? idInput : `${idInput.toLowerCase()}@${CONFIG.NOEMAIL_DOMAIN}`;
+    // IP 限流：每个 IP 15 分钟内最多登录/注册 3 次（登录与注册合并计数）
     const btn = qs('#login-submit');
+    btn.disabled = true;
+    btn.textContent = '登录中…';
+    try {
+      const gate = await fetch('/api/auth-rate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login' }),
+      });
+      let gd = null;
+      try { gd = await gate.json(); } catch { /* ignore */ }
+      if (!gate.ok || !gd || !gd.ok) {
+        btn.disabled = false;
+        btn.textContent = '登录';
+        errEl.textContent = (gd && gd.error) || '操作太频繁，请稍后再试';
+        return;
+      }
+    } catch { /* 限流接口异常时不阻断登录 */ }
+    btn.disabled = false;
+
+    const email = idInput.includes('@') ? idInput : `${idInput.toLowerCase()}@${CONFIG.NOEMAIL_DOMAIN}`;
     btn.disabled = true;
     btn.textContent = '登录中…';
     const { data, error } = await sb.auth.signInWithPassword({
@@ -172,6 +192,20 @@ function initRegister() {
       const { data: nameOk, error: nErr } = await sb.rpc('is_display_name_available', { p_name: displayName });
       if (nErr) throw nErr;
       if (!nameOk) { errEl.textContent = '这个昵称已经被别人用了，换一个试试'; failed = true; return; }
+
+      // IP 限流：每个 IP 15 分钟内最多登录/注册 3 次（登录与注册合并计数）
+      const gate = await fetch('/api/auth-rate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'register' }),
+      });
+      let gd = null;
+      try { gd = await gate.json(); } catch { /* ignore */ }
+      if (!gate.ok || !gd || !gd.ok) {
+        errEl.textContent = (gd && gd.error) || '操作太频繁，请稍后再试';
+        failed = true;
+        return;
+      }
 
       const { data, error } = await sb.auth.signUp({
         email,

@@ -312,11 +312,20 @@ export function renderHeader(active, ctx) {
   if (user && profile) {
     const name = profile.display_name || profile.username;
     const pending = !profile.approved ? '<span class="badge badge-warn">待审</span>' : '';
+    const ownerTag = profile.is_owner ? '<span class="badge badge-owner">站长</span>' : '';
     rightHtml = `
-      <a class="user-chip" href="/user.html?username=${encodeURIComponent(profile.username)}" title="${esc(name)}">
-        ${avatarHtml(profile, 28)}<span class="user-chip-name">${esc(name)}</span>${pending}
-      </a>
-      <button class="icon-btn" id="logout-btn" title="退出登录" aria-label="退出登录">${icon('logout')}</button>`;
+      <div class="user-area" id="user-area">
+        <button class="user-chip" type="button" id="user-chip" aria-haspopup="true" aria-expanded="false" aria-controls="user-menu" title="${esc(name)}">
+          ${avatarHtml(profile, 28)}<span class="user-chip-name">${esc(name)}</span>${ownerTag}${pending}
+        </button>
+        <div class="user-menu" id="user-menu" hidden>
+          <div class="user-menu-head">
+            <b>${esc(name)}</b><span>@${esc(profile.username)}</span>
+          </div>
+          <a class="user-menu-item" href="/user.html?username=${encodeURIComponent(profile.username)}">${icon('user')}<span>个人资料</span></a>
+          <button class="user-menu-item" type="button" id="menu-logout">${icon('logout')}<span>退出登录</span></button>
+        </div>
+      </div>`;
   } else if (user) {
     rightHtml = `<button class="icon-btn" id="logout-btn" title="退出登录" aria-label="退出登录">${icon('logout')}</button>`;
   } else {
@@ -357,7 +366,62 @@ export function renderHeader(active, ctx) {
     location.href = '/';
   });
 
+  // 头像菜单：点一下头像 → 头像下移、左边主题按钮右移补位，展开「个人资料 / 退出登录」
+  const topbarInner = qs('.topbar-inner', host);
+  const chip = qs('#user-chip', host);
+  const menu = qs('#user-menu', host);
+  const userArea = qs('#user-area', host);
+  const closeUserMenu = () => {
+    if (!topbarInner || !topbarInner.classList.contains('is-user-open')) return;
+    topbarInner.classList.remove('is-user-open');
+    if (menu) menu.hidden = true;
+    if (chip) chip.setAttribute('aria-expanded', 'false');
+    window.__userMenuOpen = false;
+  };
+  if (chip && menu && userArea && topbarInner) {
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (topbarInner.classList.contains('is-user-open')) { closeUserMenu(); return; }
+      const w = userArea.getBoundingClientRect().width;
+      topbarInner.style.setProperty('--chip-w', Math.round(w) + 'px');
+      menu.hidden = false;
+      topbarInner.classList.add('is-user-open');
+      chip.setAttribute('aria-expanded', 'true');
+      window.__userMenuOpen = true;
+    });
+    menu.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', () => closeUserMenu());
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeUserMenu(); });
+    qs('#menu-logout', host)?.addEventListener('click', async () => {
+      closeUserMenu();
+      try { await sb.auth.signOut(); } catch { /* ignore */ }
+      location.href = '/';
+    });
+  }
+
+  bindTopbarAutoHide();
   if (user && profile?.approved) syncUnreadBadge();
+}
+
+// 往下滑隐藏顶栏（从上方滑出），往上拉回来时重新显示
+export function bindTopbarAutoHide() {
+  if (window.__topbarAutoHide) return;
+  window.__topbarAutoHide = true;
+  let lastY = window.scrollY;
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const topbar = document.querySelector('.topbar');
+      const y = window.scrollY;
+      if (!topbar || window.__userMenuOpen) { lastY = y; return; }
+      if (y > lastY + 4 && y > 140) topbar.classList.add('is-hidden');
+      else if (y < lastY - 4 || y <= 60) topbar.classList.remove('is-hidden');
+      lastY = y;
+    });
+  }, { passive: true });
 }
 
 export async function syncUnreadBadge() {
@@ -589,6 +653,10 @@ export function anonAlias(id) {
   return '匿名同学 #' + String(id || '').replace(/-/g, '').slice(0, 4);
 }
 
+export function ownerBadge() {
+  return '<span class="badge badge-owner" title="站长">站长</span>';
+}
+
 export function postCardHtml(p, ctx, index = 0) {
   const delay = Math.min(index || 0, 9) * 45;
   const displayName = p.is_anonymous ? anonAlias(p.id) : (p.author_name || '用户');
@@ -618,7 +686,7 @@ export function postCardHtml(p, ctx, index = 0) {
     <div class="post-head">
       ${authorAvatar}
       <div class="post-meta">
-        ${authorInner}${roleBadge}${boardBadge}${pinned}
+        ${authorInner}${p.author_is_owner ? ownerBadge() : ''}${roleBadge}${boardBadge}${pinned}
         <time datetime="${esc(p.created_at)}" title="${esc(fmtDateTime(p.created_at))}">${esc(fmtTime(p.created_at))}</time>
       </div>
     </div>
@@ -662,7 +730,7 @@ export function bindPostCardEvents(root, ctx) {
 /* ---------------- 其他 ---------------- */
 export async function getProfileByUsername(username) {
   const { data } = await sb.from('profiles')
-    .select('id,username,display_name,avatar_url,bio,role,approved,created_at')
+    .select('id,username,display_name,avatar_url,bio,role,approved,is_owner,created_at')
     .eq('username', username).maybeSingle();
   return data || null;
 }

@@ -483,6 +483,24 @@ async function main() {
     });
   });
 
+  await run('v3: boards adjusted, owner flag exposed, auth_rate_limits service-only', async () => {
+    const order = await q(`select slug from public.boards where kind = 'forum' and is_active = true order by sort_order, id`);
+    assertEq(order[0].slug, 'huayou');
+    assert(order.some((b) => b.slug === 'qingtou-yihua') && !order.some((b) => b.slug === 'market'), 'board list wrong: ' + JSON.stringify(order.map((b) => b.slug)));
+
+    await tx('authenticated', users.admin, async () => {
+      await q(`update public.profiles set is_owner = true where id = $1`, [users.admin]);
+    });
+    const notOwner = await tx('anon', null, async () => q(`select author_is_owner from public.post_feed where id = $1`, [bobPostId]));
+    assertEq(notOwner[0].author_is_owner, false);
+
+    let denied = false;
+    try {
+      await tx('authenticated', users.bob, async () => { await q(`select * from public.auth_rate_limits`); });
+    } catch (e) { denied = /permission denied/i.test(e.message); }
+    assert(denied, 'auth_rate_limits should not be readable by authenticated');
+  });
+
   console.log(results.join('\n'));
   console.log(`\n${results.length - failures} passed, ${failures} failed`);
   if (failures) process.exitCode = 1;

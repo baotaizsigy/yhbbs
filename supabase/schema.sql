@@ -19,6 +19,7 @@ create table if not exists public.profiles (
   apply_note text,
   banned_until timestamptz,
   ban_reason text,
+  is_owner boolean not null default false,
   created_at timestamptz not null default now()
 );
 create unique index if not exists profiles_username_lower_idx on public.profiles (lower(username));
@@ -208,7 +209,9 @@ select
        then null else pr.avatar_url end as author_avatar,
   case when p.is_anonymous and p.author_id is distinct from auth.uid() and not public.is_staff()
        then null else pr.role end as author_role,
-  exists (select 1 from public.poll_options po where po.post_id = p.id) as has_poll
+  exists (select 1 from public.poll_options po where po.post_id = p.id) as has_poll,
+  case when p.is_anonymous and p.author_id is distinct from auth.uid() and not public.is_staff()
+       then false else coalesce(pr.is_owner, false) end as author_is_owner
 from public.posts p
 join public.boards b on b.id = p.board_id
 join public.profiles pr on pr.id = p.author_id;
@@ -232,7 +235,9 @@ select
   case when c.is_anonymous and c.author_id is distinct from auth.uid() and not public.is_staff()
        then null else pr.avatar_url end as author_avatar,
   case when c.is_anonymous and c.author_id is distinct from auth.uid() and not public.is_staff()
-       then null else pr.role end as author_role
+       then null else pr.role end as author_role,
+  case when c.is_anonymous and c.author_id is distinct from auth.uid() and not public.is_staff()
+       then false else coalesce(pr.is_owner, false) end as author_is_owner
 from public.comments c
 join public.profiles pr on pr.id = c.author_id;
 
@@ -1080,15 +1085,139 @@ create policy "media_user_insert" on storage.objects
     and public.is_active_user()
   );
 
+-- ---------- 8.65 触发器兼容 SQL Editor 上下文（auth.role() 与 auth.uid() 同时为空时放行） ----------
+
+create or replace function public.guard_profile_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(auth.role(), '') = 'service_role' or (auth.role() is null and auth.uid() is null) then
+    return new;
+  end if;
+  if public.is_admin() then
+    new.id := old.id;
+    new.username := old.username;
+    new.created_at := old.created_at;
+    new.is_owner := old.is_owner;
+    return new;
+  end if;
+  if not public.is_active_user() then
+    raise exception '账号暂不可用（待审核或已被限制）' using errcode = 'P0001';
+  end if;
+  new.id := old.id;
+  new.username := old.username;
+  new.created_at := old.created_at;
+  new.role := old.role;
+  new.approved := old.approved;
+  new.banned_until := old.banned_until;
+  new.ban_reason := old.ban_reason;
+  new.apply_note := old.apply_note;
+  new.is_owner := old.is_owner;
+  return new;
+end $$;
+
+create or replace function public.guard_post_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('app.internal', true), '') = '1' then
+    return new;
+  end if;
+  if coalesce(auth.role(), '') = 'service_role' or (auth.role() is null and auth.uid() is null) then
+    return new;
+  end if;
+  if public.is_staff() then
+    new.author_id := old.author_id;
+    new.board_id := old.board_id;
+    new.created_at := old.created_at;
+    new.like_count := old.like_count;
+    new.comment_count := old.comment_count;
+    new.updated_at := now();
+    return new;
+  end if;
+  if not public.is_active_user() then
+    raise exception '账号暂不可用（待审核或已被限制）' using errcode = 'P0001';
+  end if;
+  new.author_id := old.author_id;
+  new.board_id := old.board_id;
+  new.created_at := old.created_at;
+  new.like_count := old.like_count;
+  new.comment_count := old.comment_count;
+  new.is_pinned := old.is_pinned;
+  if not (old.status = 'published' and new.status = 'removed') then
+    new.status := old.status;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+
+create or replace function public.guard_comment_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('app.internal', true), '') = '1' then
+    return new;
+  end if;
+  if coalesce(auth.role(), '') = 'service_role' or (auth.role() is null and auth.uid() is null) then
+    return new;
+  end if;
+  if public.is_staff() then
+    new.author_id := old.author_id;
+    new.post_id := old.post_id;
+    new.created_at := old.created_at;
+    new.like_count := old.like_count;
+    return new;
+  end if;
+  if not public.is_active_user() then
+    raise exception '账号暂不可用（待审核或已被限制）' using errcode = 'P0001';
+  end if;
+  new.author_id := old.author_id;
+  new.post_id := old.post_id;
+  new.created_at := old.created_at;
+  new.like_count := old.like_count;
+  new.status := old.status;
+  return new;
+end $$;
+
+create or replace function public.guard_message_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(auth.role(), '') = 'service_role' or (auth.role() is null and auth.uid() is null) then
+    return new;
+  end if;
+  new.sender_id := old.sender_id;
+  new.receiver_id := old.receiver_id;
+  new.content := old.content;
+  new.created_at := old.created_at;
+  return new;
+end $$;
+
+
+-- ---------- 8.7 限流表 + 站长标识 + 板块调整视图 ----------
+
+-- 1) 登录 / 注册 / 免邮箱申请 尝试记录（每个 IP 15 分钟最多 3 次，登录注册合并计数）
+create table if not exists public.auth_rate_limits (
+  id bigint generated always as identity primary key,
+  ip text not null,
+  action text not null check (action in ('login', 'register', 'apply')),
+  created_at timestamptz not null default now()
+);
+create index if not exists auth_rate_limits_ip_time_idx on public.auth_rate_limits (ip, created_at desc);
+alter table public.auth_rate_limits enable row level security;
+grant all on public.auth_rate_limits to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
+-- 2) 站长标识（绿色「站长」徽章）
+alter table public.profiles add column if not exists is_owner boolean not null default false;
+update public.profiles set is_owner = true where username = 'eirra';
+
 -- ---------- 9. 种子数据 ----------
 
 insert into public.boards (slug, name, description, kind, icon, sort_order)
 values
   ('confession', '表白墙', '想说又不敢当面说的话，匿名发在这里', 'confession', '♡', 0),
+  ('huayou', '华友杂谈', '天南海北随便聊，英华人的茶话会', 'forum', '谈', 1),
   ('campus-life', '校园生活', '食堂、宿舍、吐槽和日常', 'forum', '校', 10),
+  ('qingtou-yihua', '情投一华', '找搭子、交朋友、心动的悄悄话', 'forum', '缘', 15),
   ('study', '学习交流', '作业、考试、资料和互助答疑', 'forum', '学', 20),
   ('clubs', '社团活动', '社团招新、活动预告与回顾', 'forum', '社', 30),
-  ('market', '二手闲置', '闲置转手、拼单和求购', 'forum', '换', 40),
   ('lost-found', '失物招领', '丢了东西来这里找找看', 'forum', '寻', 50),
   ('feedback', '意见建议', '对论坛和学校的建议都可以说', 'forum', '议', 60)
 on conflict (slug) do nothing;

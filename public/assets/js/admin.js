@@ -421,7 +421,7 @@ boot('admin', async (ctx) => {
     async function load() {
       const mySeq = ++seq;
       let q = sb.from('profiles')
-        .select('id,username,display_name,role,approved,banned_until,ban_reason,created_at,priv:profile_private(class_name,student_no)')
+        .select('id,username,display_name,role,approved,is_owner,banned_until,ban_reason,created_at,priv:profile_private(class_name,student_no)')
         .order('created_at', { ascending: false }).limit(200);
       if (search) {
         const s = search.replace(/[,()%*]/g, ' ').trim();
@@ -440,6 +440,7 @@ boot('admin', async (ctx) => {
         return `<tr>
           <td>
             <a href="/user.html?username=${encodeURIComponent(u.username)}" target="_blank" rel="noopener"><b>${esc(u.display_name || u.username)}</b></a>
+            ${u.is_owner ? '<span class="badge badge-owner">站长</span>' : ''}
             <span class="muted small">@${esc(u.username)}</span>
             ${!u.approved ? ' <span class="badge badge-warn">待审核</span>' : ''}
           </td>

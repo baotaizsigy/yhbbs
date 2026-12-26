@@ -1,7 +1,7 @@
 // 帖子详情：正文、图片、投票、点赞、评论、举报、管理操作
 import {
   sb, boot, qs, esc, param, fmtTime, fmtDateTime, avatarHtml, icon, toast,
-  emptyHtml, loadingHtml, anonAlias, isStaff, canPost, accountNoticeHtml,
+  emptyHtml, loadingHtml, anonAlias, isStaff, canPost, accountNoticeHtml, ownerBadge,
   bindPostCardEvents, openReportModal, confirmDialog, loginUrl,
 } from './core.js';
 
@@ -111,7 +111,7 @@ boot('home', async (ctx) => {
         <div class="post-head">
           ${authorAvatar}
           <div class="post-meta">
-            ${authorNameHtml}${roleBadge}${realAuthor}${pendingBadge}
+            ${authorNameHtml}${p.author_is_owner ? ownerBadge() : ''}${roleBadge}${realAuthor}${pendingBadge}
             <a class="badge" href="${boardLink}">${esc(p.board_name)}</a>
             <time datetime="${esc(p.created_at)}" title="${esc(fmtDateTime(p.created_at))}">${esc(fmtTime(p.created_at))}</time>
           </div>
@@ -196,7 +196,7 @@ boot('home', async (ctx) => {
         ? `<a href="${href}" aria-hidden="true" tabindex="-1">${avatarHtml({ display_name: displayName, avatar_url: c.author_avatar }, 32)}</a>`
         : avatarHtml({ display_name: displayName, avatar_url: c.author_avatar }, 32)}
       <div class="comment-body">
-        <div class="comment-head">${nameHtml}${roleBadge}<time datetime="${esc(c.created_at)}" title="${esc(fmtDateTime(c.created_at))}">${esc(fmtTime(c.created_at))}</time></div>
+        <div class="comment-head">${nameHtml}${c.author_is_owner ? ownerBadge() : ''}${roleBadge}<time datetime="${esc(c.created_at)}" title="${esc(fmtDateTime(c.created_at))}">${esc(fmtTime(c.created_at))}</time></div>
         ${parent ? `<div class="comment-reply-quote">回复 ${esc(parentName)}：${esc(String(parent.content || '').slice(0, 120))}</div>` : ''}
         <div class="comment-content">${esc(c.content)}</div>
         <div class="comment-actions">

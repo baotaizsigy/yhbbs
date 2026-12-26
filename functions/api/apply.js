@@ -95,6 +95,21 @@ export async function onRequestPost({ request, env }) {
     const tv = await verifyTurnstile(env, String(body.turnstile_token || ''), ip === 'unknown' ? '' : ip);
     if (!tv.ok) return json({ ok: false, error: tv.error }, 403);
 
+    // 0.5) 登录/注册 IP 限流：每个 IP 15 分钟内最多登录+注册共 3 次（与 /api/auth-rate 共用一张表）
+    {
+      const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const cntRes = await sb(
+        url, key,
+        `/rest/v1/auth_rate_limits?ip=eq.${encodeURIComponent(ip)}&created_at=gte.${encodeURIComponent(since)}&select=id`,
+        { method: 'GET', headers: { Prefer: 'count=exact', Range: '0-0' } }
+      );
+      const range = cntRes.headers.get('content-range') || '';
+      const recent = parseInt(range.split('/')[1] || '0', 10);
+      if (recent >= 3) {
+        return json({ ok: false, error: '操作太频繁：每个 IP 15 分钟内最多登录/注册 3 次，请稍后再试' }, 429);
+      }
+    }
+
     // 1) 限流：同一 IP 24 小时内最多 5 次申请
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
     const cntRes = await sb(
@@ -120,12 +135,17 @@ export async function onRequestPost({ request, env }) {
       return json({ ok: false, error: '这个昵称已经被别人用了，换一个试试' }, 409);
     }
 
-    // 3) 记录一次尝试
+    // 3) 记录一次尝试（apply_attempts 24h 计数 + auth_rate_limits 15 分钟登录/注册合并计数）
     await sb(url, key, '/rest/v1/apply_attempts', {
       method: 'POST',
       headers: { Prefer: 'return=minimal' },
       body: JSON.stringify({ ip }),
     });
+    await sb(url, key, '/rest/v1/auth_rate_limits', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ ip, action: 'apply' }),
+    }).catch(() => {});
 
     // 4) 创建 auth 用户（合成邮箱 + 待审核标记；profile 与 profile_private 由数据库触发器自动创建）
     const email = `${username.toLowerCase()}@${domain}`;
