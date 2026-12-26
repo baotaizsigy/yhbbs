@@ -1,5 +1,9 @@
 # 英华小论坛
 
+- 线上地址：https://yhbbs.pages.dev
+- 代码仓库：https://github.com/baotaizsigy/yhbbs
+- Supabase 项目：`jsmygrwmrowzkedqlozx`（东京区），schema 已应用
+
 英华同学自己的校园论坛：广场、匿名表白墙、论坛板块、投票帖、图片、评论点赞、私信、管理后台。
 前端是零构建的原生 HTML/CSS/JS 静态多页，后端用 Supabase（Auth + Postgres + Storage + RLS），托管在 Cloudflare Pages（含 2 个 Pages Functions 处理免邮箱注册和审批）。
 
@@ -79,19 +83,20 @@ npm run dev                          # npx wrangler pages dev public → http://
 ```bash
 export CLOUDFLARE_API_TOKEN=xxx      # 权限：Cloudflare Pages:Edit（+ Account:Read 以便自动找 account）
 export CLOUDFLARE_ACCOUNT_ID=xxx     # 可选
-npm run deploy                       # wrangler pages deploy public + functions → https://yinghua-bbs.pages.dev
+npm run deploy                       # wrangler pages deploy public + functions → https://yhbbs.pages.dev
 ```
 
 首次部署后设置 Functions 的 secrets（只需一次）：
 
 ```bash
-npx wrangler@latest pages secret put SUPABASE_URL --project-name yinghua-bbs
-npx wrangler@latest pages secret put SUPABASE_SERVICE_ROLE_KEY --project-name yinghua-bbs
-npx wrangler@latest pages secret put SUPABASE_ANON_KEY --project-name yinghua-bbs
+npx wrangler@4.60.0 pages secret put SUPABASE_URL --project-name yhbbs
+npx wrangler@4.60.0 pages secret put SUPABASE_SERVICE_ROLE_KEY --project-name yhbbs
+npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 # NOEMAIL_DOMAIN 可选，默认 noemail.yinghua.local
 ```
 
-> `SUPABASE_SERVICE_ROLE_KEY` 只放在 Pages secret 里，前端代码和 git 里都不出现。
+> 固定 `wrangler@4.60.0`：更新版本要求 Node >= 22.19，本机是 22.18。
+> `SUPABASE_SERVICE_ROLE_KEY` 只放在 Pages secret 和本地 `.dev.vars` 里，前端代码和 git 里都不出现。
 
 ### 5. 第一次使用
 
@@ -109,7 +114,9 @@ npx wrangler@latest pages secret put SUPABASE_ANON_KEY --project-name yinghua-bb
 - 私信 RLS：只有收发双方 + staff 能读；接收方只能写 `read_at`；投票明细同理，聚合走 `get_poll` RPC。
 - 未来需要动 schema 时直接重跑 `supabase/schema.sql`（幂等，不会清数据）。
 
-本地验证：`supabase/tests/schema.test.mjs` 用 PGlite（WASM 版 Postgres）跑完整 schema + 20 项 RLS/触发器行为测试，全部通过（`npm i && npm run test:schema`）。
+本地验证：
+- `supabase/tests/schema.test.mjs`：用 PGlite（WASM 版 Postgres）跑完整 schema + 20 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
+- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 29 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/免邮箱申请与审批），结束时自动删除 `smk*` 测试账号。用法：`set -a; source .dev.vars; set +a; npm run smoke`（会临时占用「第一个用户即管理员」，请在没有真实用户时跑）。
 
 ## 常见问题
 

@@ -18,7 +18,8 @@ if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   exit 1
 fi
 
-WRANGLER="npx --yes wrangler@latest"
+# 固定 wrangler 4.60.0：最新版要求 Node >= 22.19，本机 Node 22.18 用这个版本即可
+WRANGLER="npx --yes wrangler@4.60.0"
 
 echo "▸ 确保 Pages 项目存在：$PROJECT"
 $WRANGLER pages project create "$PROJECT" --production-branch main >/dev/null 2>&1 || true

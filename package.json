@@ -4,9 +4,10 @@
   "private": true,
   "description": "英华小论坛 — Supabase + Cloudflare Pages 校园论坛",
   "scripts": {
-    "dev": "npx --yes wrangler@latest pages dev public",
+    "dev": "npx --yes wrangler@4.60.0 pages dev public",
     "deploy": "bash scripts/deploy.sh",
     "schema": "node scripts/apply-schema.mjs",
+    "smoke": "node scripts/live-smoke.mjs",
     "test:schema": "node supabase/tests/schema.test.mjs"
   },
   "devDependencies": {
