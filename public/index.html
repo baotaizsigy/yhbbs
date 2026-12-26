@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>广场 · 英华小论坛</title>
+  <meta name="description" content="英华小论坛——英华同学自己的校园广场：吐槽、提问、分享、投票，也可以匿名。">
+  <meta name="theme-color" content="#f4f1ec">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/assets/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body data-page="home">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="wrap page">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">广场</h1>
+        <p class="page-sub">英华同学都在聊什么</p>
+      </div>
+      <div class="head-actions">
+        <a class="btn btn-primary" href="/compose.html">写帖子</a>
+      </div>
+    </div>
+
+    <div class="layout-2col">
+      <div class="feed-col">
+        <div class="card quick-compose" id="quick-compose">
+          <a class="quick-prompt" href="/compose.html">说点什么… 吐槽、提问、分享</a>
+          <a class="btn btn-primary btn-sm" href="/compose.html">写帖子</a>
+        </div>
+
+        <div class="feed-toolbar">
+          <div class="tabs" id="feed-tabs" role="tablist">
+            <button class="tab is-active" data-sort="new" type="button">最新</button>
+            <button class="tab" data-sort="hot" type="button">热门</button>
+          </div>
+          <form class="search" id="search-form" role="search">
+            <input class="input input-sm" id="search-input" type="search" placeholder="搜索帖子…" aria-label="搜索帖子">
+          </form>
+        </div>
+
+        <div id="feed" class="feed-list">
+          <div class="loading-wrap"><div class="spinner"></div>正在加载广场…</div>
+        </div>
+        <div id="feed-more"></div>
+      </div>
+
+      <aside class="side-col">
+        <section class="card side-card">
+          <h2 class="side-title">板块导航</h2>
+          <div id="side-boards" class="side-boards"></div>
+        </section>
+        <section class="card side-card">
+          <h2 class="side-title">小站公告</h2>
+          <p class="side-note">先发后审，友善发言。遇到违规内容点「举报」，管理员会处理。</p>
+          <div id="site-stats" class="site-stats"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>英华小论坛 · 同学之间自愿交流信息的平台</div>
+      <div class="footer-links">
+        <a href="/about.html">规则与免责声明</a>
+        <a href="/forum.html">板块</a>
+        <a href="/register.html">注册</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="/assets/vendor/supabase.js"></script>
+  <script type="module" src="/assets/js/home.js"></script>
+</body>
+</html>

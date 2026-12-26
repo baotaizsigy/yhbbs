@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>写帖子 · 英华小论坛</title>
+  <meta name="description" content="在英华小论坛发帖">
+  <meta name="theme-color" content="#f4f1ec">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/assets/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body data-page="compose">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="wrap page">
+    <div class="narrow">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title" id="compose-title">写帖子</h1>
+          <p class="page-sub" id="compose-sub">分享给英华的同学们</p>
+        </div>
+      </div>
+
+      <div id="compose-notice"></div>
+
+      <form class="card compose-card compose-form" id="compose-form" novalidate>
+        <div class="field">
+          <label for="post-board">发布到</label>
+          <select class="select" id="post-board"></select>
+        </div>
+
+        <div class="field">
+          <label for="post-title">标题 <span class="field-hint">（可选，最多 80 字）</span></label>
+          <input class="input" id="post-title" maxlength="80" placeholder="给帖子起个标题" autocomplete="off">
+        </div>
+
+        <div class="field">
+          <label for="post-content">正文</label>
+          <textarea class="textarea" id="post-content" rows="9" maxlength="8000" placeholder="写点什么…"></textarea>
+          <div class="field-hint" id="content-count">0 / 8000</div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">图片 <span class="field-hint">（最多 9 张，单张不超过 8MB）</span></span>
+          <div class="img-thumbs" id="img-thumbs"></div>
+          <input type="file" id="img-input" accept="image/*" multiple hidden>
+        </div>
+
+        <div class="field">
+          <label class="check"><input type="checkbox" id="post-anon"> 匿名发布（别人看不到你的名字）</label>
+          <div class="field-hint" id="anon-hint"></div>
+        </div>
+
+        <div class="field" id="poll-toggle-wrap">
+          <label class="check"><input type="checkbox" id="poll-enable"> 添加投票（单选，最多 10 个选项）</label>
+        </div>
+
+        <div class="poll-builder" id="poll-builder" hidden>
+          <div id="poll-rows"></div>
+          <div>
+            <button type="button" class="btn btn-ghost btn-sm" id="poll-add">+ 添加选项</button>
+          </div>
+          <div class="field-hint">话题搞起来：比如「周五要不要加一节自习」。发布后投票选项不可修改。</div>
+        </div>
+
+        <div class="row-between" style="flex-wrap: wrap">
+          <span class="form-error" id="compose-error"></span>
+          <div class="row" style="margin-left: auto">
+            <a class="btn btn-ghost" href="/" id="cancel-btn">取消</a>
+            <button class="btn btn-primary btn-lg" type="submit" id="submit-btn">发布</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>英华小论坛 · 写帖子</div>
+      <div class="footer-links">
+        <a href="/">广场</a>
+        <a href="/about.html">规则与免责声明</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="/assets/vendor/supabase.js"></script>
+  <script type="module" src="/assets/js/compose.js"></script>
+</body>
+</html>

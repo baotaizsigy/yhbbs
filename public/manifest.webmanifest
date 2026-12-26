@@ -1,0 +1,17 @@
+{
+  "name": "英华小论坛",
+  "short_name": "英华论坛",
+  "description": "英华同学自己的校园广场：吐槽、提问、分享、投票、匿名表白墙",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f1ec",
+  "theme_color": "#2f5d50",
+  "icons": [
+    {
+      "src": "/assets/img/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理后台 · 英华小论坛</title>
+  <meta name="description" content="英华小论坛管理后台">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f4f1ec">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/assets/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body data-page="admin">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="wrap page">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">管理后台</h1>
+        <p class="page-sub" id="admin-sub">举报、帖子、用户、免邮箱申请、敏感词和板块</p>
+      </div>
+    </div>
+    <div id="admin-root">
+      <div class="loading-wrap"><div class="spinner"></div>正在检查权限…</div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>英华小论坛 · 管理后台</div>
+      <div class="footer-links">
+        <a href="/">返回广场</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="/assets/vendor/supabase.js"></script>
+  <script type="module" src="/assets/js/admin.js"></script>
+</body>
+</html>

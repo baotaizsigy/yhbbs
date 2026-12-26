@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>论坛 · 英华小论坛</title>
+  <meta name="description" content="英华小论坛板块：校园生活、学习交流、社团活动、二手闲置、失物招领、意见建议。">
+  <meta name="theme-color" content="#f4f1ec">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/assets/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body data-page="forum">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="wrap page">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">论坛</h1>
+        <p class="page-sub">按板块逛，找到你关心的那一个</p>
+      </div>
+      <div class="head-actions">
+        <a class="btn btn-primary" href="/compose.html">写帖子</a>
+      </div>
+    </div>
+
+    <div class="banner banner-accent" style="margin-bottom: 18px">
+      <span>♡</span>
+      <div>不想露脸？可以去 <a href="/confession.html"><b>表白墙</b></a> 匿名说说心里话。</div>
+    </div>
+
+    <div id="boards" class="board-grid">
+      <div class="loading-wrap"><div class="spinner"></div>正在加载板块…</div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>英华小论坛 · 论坛板块</div>
+      <div class="footer-links">
+        <a href="/about.html">规则与免责声明</a>
+        <a href="/confession.html">表白墙</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="/assets/vendor/supabase.js"></script>
+  <script type="module" src="/assets/js/forum.js"></script>
+</body>
+</html>

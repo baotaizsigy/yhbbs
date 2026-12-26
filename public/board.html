@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>板块 · 英华小论坛</title>
+  <meta name="description" content="英华小论坛板块帖子列表">
+  <meta name="theme-color" content="#f4f1ec">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/assets/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body data-page="board">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="wrap page">
+    <div class="narrow">
+      <div id="board-head"></div>
+      <div class="feed-toolbar">
+        <div class="tabs" id="feed-tabs" role="tablist">
+          <button class="tab is-active" data-sort="new" type="button">最新</button>
+          <button class="tab" data-sort="hot" type="button">热门</button>
+        </div>
+        <form class="search" id="search-form" role="search">
+          <input class="input input-sm" id="search-input" type="search" placeholder="搜索本板块…" aria-label="搜索本板块">
+        </form>
+      </div>
+      <div id="feed" class="feed-list">
+        <div class="loading-wrap"><div class="spinner"></div>正在加载帖子…</div>
+      </div>
+      <div id="feed-more"></div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>英华小论坛 · 板块</div>
+      <div class="footer-links">
+        <a href="/forum.html">全部板块</a>
+        <a href="/about.html">规则与免责声明</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="/assets/vendor/supabase.js"></script>
+  <script type="module" src="/assets/js/board.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>私信 · 英华小论坛</title>
+  <meta name="description" content="英华小论坛私信">
+  <meta name="theme-color" content="#f4f1ec">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/assets/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body data-page="messages">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="wrap page">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">私信</h1>
+        <p class="page-sub">只有你和对方能看到；被举报时管理员会查看相关内容</p>
+      </div>
+    </div>
+
+    <div id="msg-notice"></div>
+
+    <div class="msg-layout" id="msg-layout">
+      <aside class="msg-side">
+        <div class="msg-side-head">
+          <h2>会话</h2>
+        </div>
+        <div class="msg-list" id="msg-list">
+          <div class="loading-wrap"><div class="spinner"></div>加载中…</div>
+        </div>
+      </aside>
+      <section class="msg-main" id="msg-main">
+        <div class="msg-empty" id="msg-empty">
+          <div>
+            <div style="font-size: 30px; margin-bottom: 6px">✉</div>
+            <div>选择一个会话开始聊天</div>
+            <div class="small muted" style="margin-top: 4px">也可以到对方资料页点「发私信」</div>
+          </div>
+        </div>
+        <div id="msg-chat" class="msg-chat" hidden></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>英华小论坛 · 私信</div>
+      <div class="footer-links">
+        <a href="/">广场</a>
+        <a href="/about.html">规则与免责声明</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="/assets/vendor/supabase.js"></script>
+  <script type="module" src="/assets/js/messages.js"></script>
+</body>
+</html>

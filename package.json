@@ -1,0 +1,15 @@
+{
+  "name": "yinghua-bbs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "英华小论坛 — Supabase + Cloudflare Pages 校园论坛",
+  "scripts": {
+    "dev": "npx --yes wrangler@latest pages dev public",
+    "deploy": "bash scripts/deploy.sh",
+    "schema": "node scripts/apply-schema.mjs",
+    "test:schema": "node supabase/tests/schema.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
+  }
+}

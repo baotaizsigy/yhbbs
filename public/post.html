@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>帖子 · 英华小论坛</title>
+  <meta name="description" content="英华小论坛帖子详情">
+  <meta name="theme-color" content="#f4f1ec">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/assets/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body data-page="post">
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="wrap page">
+    <div class="narrow">
+      <div style="margin-bottom: 12px">
+        <a class="btn btn-ghost btn-sm" href="javascript:history.length > 1 ? history.back() : location.assign('/')">← 返回</a>
+      </div>
+      <div id="post-notice"></div>
+      <div id="post-root">
+        <div class="loading-wrap"><div class="spinner"></div>正在加载帖子…</div>
+      </div>
+
+      <section class="card comments-card" id="comments-section">
+        <div class="comments-head">
+          <h2>评论 <span id="comment-count" class="muted small"></span></h2>
+        </div>
+        <div id="comment-list"></div>
+        <div id="comment-form-wrap"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>英华小论坛 · 帖子</div>
+      <div class="footer-links">
+        <a href="/">广场</a>
+        <a href="/forum.html">板块</a>
+        <a href="/about.html">规则与免责声明</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="/assets/vendor/supabase.js"></script>
+  <script type="module" src="/assets/js/post.js"></script>
+</body>
+</html>
