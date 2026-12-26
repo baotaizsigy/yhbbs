@@ -2,7 +2,7 @@
 import {
   sb, boot, qs, esc, param, fmtTime, fmtDateTime, avatarHtml, icon, toast,
   emptyHtml, loadingHtml, anonAlias, isStaff, canPost, accountNoticeHtml, ownerBadge,
-  bindPostCardEvents, openReportModal, confirmDialog, loginUrl,
+  bindPostCardEvents, openReportModal, confirmDialog, loginUrl, heartBurst,
 } from './core.js';
 
 boot('home', async (ctx) => {
@@ -304,6 +304,7 @@ boot('home', async (ctx) => {
       if (le) { toast(le.message, 'error'); return; }
       const { data: row } = await sb.from('comment_feed').select('like_count').eq('id', cid).maybeSingle();
       likeBtn.classList.toggle('is-liked', !existing);
+      if (!existing) heartBurst(likeBtn);
       const cnt = likeBtn.querySelector('.fb-count');
       if (cnt && row) cnt.textContent = row.like_count;
       return;

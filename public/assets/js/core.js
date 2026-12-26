@@ -86,6 +86,7 @@ const ICON_PATHS = {
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M6 17h13"/>',
   alert: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
 };
 
 export function icon(name, size = 16) {
@@ -319,11 +320,13 @@ export function renderHeader(active, ctx) {
           ${avatarHtml(profile, 28)}<span class="user-chip-name">${esc(name)}</span>${ownerTag}${pending}
         </button>
         <div class="user-menu" id="user-menu" hidden>
-          <div class="user-menu-head">
-            <b>${esc(name)}</b><span>@${esc(profile.username)}</span>
+          <div class="user-menu-band">
+            <span class="user-menu-handle">@${esc(profile.username)}</span>
           </div>
-          <a class="user-menu-item" href="/user.html?username=${encodeURIComponent(profile.username)}">${icon('user')}<span>个人资料</span></a>
-          <button class="user-menu-item" type="button" id="menu-logout">${icon('logout')}<span>退出登录</span></button>
+          <div class="user-menu-list">
+            <a class="user-menu-item" style="--i:0" href="/user.html?username=${encodeURIComponent(profile.username)}">${icon('user')}<span>个人资料</span></a>
+            <button class="user-menu-item" style="--i:1" type="button" id="menu-logout">${icon('logout')}<span>退出登录</span></button>
+          </div>
         </div>
       </div>`;
   } else if (user) {
@@ -346,19 +349,36 @@ export function renderHeader(active, ctx) {
           </div>
         </div>
       </div>
-    </div>
-    <nav class="mobilenav" aria-label="底部导航">${mobileHtml}</nav>`;
+    </div>`;
+
+  // 移动端底部导航直接挂到 body 上：不参与 header/main 的层级与 transform，始终浮在所有内容之上
+  let mobilenav = document.getElementById('mobilenav');
+  if (!mobilenav) {
+    mobilenav = document.createElement('nav');
+    mobilenav.id = 'mobilenav';
+    mobilenav.className = 'mobilenav';
+    mobilenav.setAttribute('aria-label', '底部导航');
+    document.body.appendChild(mobilenav);
+  }
+  mobilenav.innerHTML = mobileHtml;
 
   qs('#theme-toggle', host)?.addEventListener('click', () => {
     const idx = THEMES.findIndex((x) => x.id === currentTheme());
     const next = THEMES[(idx + 1) % THEMES.length];
-    applyTheme(next.id);
     const btn = qs('#theme-toggle', host);
-    if (btn) {
-      btn.innerHTML = icon(next.icon);
-      btn.title = `主题：${next.label}（点击切换）`;
+    const swap = () => {
+      applyTheme(next.id);
+      if (btn) {
+        btn.innerHTML = icon(next.icon);
+        btn.title = `主题：${next.label}（点击切换）`;
+      }
+      toast(`主题：${next.label}`, 'ok');
+    };
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (document.startViewTransition && !reduce) {
+      try { document.startViewTransition(swap); return; } catch { /* fallback */ }
     }
-    toast(`主题：${next.label}`, 'ok');
+    swap();
   });
 
   qs('#logout-btn', host)?.addEventListener('click', async () => {
@@ -633,7 +653,71 @@ export function refreshLikeButtons(root, postId, res) {
     btn.classList.toggle('is-liked', !!res.liked);
     const c = btn.querySelector('.fb-count');
     if (c && res.count != null) c.textContent = res.count;
+    if (res.liked) heartBurst(btn);
   });
+}
+
+// 点赞时飞出一串小爱心
+export function heartBurst(anchor) {
+  if (!anchor) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = anchor.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const colors = ['#ff6b9d', '#d7698d', '#ff9fbc', '#f4a259', '#7fe0cf'];
+  for (let i = 0; i < 6; i++) {
+    const el = document.createElement('span');
+    el.className = 'heart-fly';
+    el.textContent = i % 2 ? '♥' : '♡';
+    el.style.left = `${r.left + r.width / 2 + (Math.random() - 0.5) * 14}px`;
+    el.style.top = `${r.top + 4 + (Math.random() - 0.5) * 6}px`;
+    el.style.color = colors[i % colors.length];
+    el.style.setProperty('--dx', `${(Math.random() - 0.5) * 70}px`);
+    el.style.setProperty('--rot', `${(Math.random() - 0.5) * 50}deg`);
+    el.style.fontSize = `${11 + Math.random() * 8}px`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 900);
+  }
+}
+
+// 数字滚动递增
+export function countUp(el, target, duration = 700) {
+  if (!el) return;
+  const final = Number(target) || 0;
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || final <= 0 || final > 100000) { el.textContent = String(final); return; }
+  const t0 = performance.now();
+  const tick = (t) => {
+    const p = Math.min(1, (t - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = String(Math.round(final * eased));
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+// 回到顶部悬浮按钮
+let _backTopBound = false;
+export function initBackTop() {
+  if (_backTopBound) return;
+  _backTopBound = true;
+  const btn = document.createElement('button');
+  btn.id = 'back-top';
+  btn.type = 'button';
+  btn.className = 'back-top';
+  btn.setAttribute('aria-label', '回到顶部');
+  btn.title = '回到顶部';
+  btn.innerHTML = icon('up');
+  document.body.appendChild(btn);
+  btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      btn.classList.toggle('is-show', window.scrollY > 420);
+    });
+  }, { passive: true });
 }
 
 export async function markLikedPosts(posts, ctx) {
@@ -742,6 +826,7 @@ export function boardIcon(b) {
 /* 模块加载时补一次图钉（页面脚本执行时 body 已存在） */
 injectSprite();
 initFx();
+initBackTop();
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const root = qs('#modal-root');

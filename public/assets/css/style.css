@@ -1046,3 +1046,147 @@ main.page > *:nth-child(3) { animation-delay: .12s; }
   .user-menu { min-width: 188px; }
   .profile-actions-below { justify-content: flex-start; }
 }
+
+
+/* ============================================================
+   v3.1 移动端底部导航：置顶（body 级 fixed, z-index 90）+ 磨砂模糊、不透字
+   ============================================================ */
+@media (max-width: 720px) {
+  body { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .mobilenav {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+    padding: 7px 10px calc(9px + env(safe-area-inset-bottom, 0px));
+    background: rgba(255, 253, 250, .86);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border-top: 1px solid rgba(255, 255, 255, .92);
+    box-shadow: 0 -16px 44px -20px rgba(40, 50, 90, .5), 0 -1px 0 rgba(120, 130, 170, .18);
+    pointer-events: auto;
+    transform: translateZ(0);
+    transition: background .3s ease;
+  }
+  html[data-theme="snow"] .mobilenav {
+    background: rgba(255, 255, 255, .82);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+  }
+  html[data-theme="paper"] .mobilenav {
+    background: rgba(250, 246, 236, .9);
+    border-top: 1px solid rgba(124, 110, 86, .18);
+  }
+  html[data-theme="glass"] .mobilenav {
+    background: rgba(10, 10, 16, .86);
+    border-top: 1px solid rgba(255, 255, 255, .12);
+    box-shadow: 0 -16px 44px -18px rgba(0, 0, 0, .8);
+  }
+  .mobilenav-link { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (max-width: 720px) {
+    .mobilenav, html[data-theme="snow"] .mobilenav, html[data-theme="paper"] .mobilenav { background: #fffdf8; }
+    html[data-theme="glass"] .mobilenav { background: #0b0b11; }
+  }
+}
+
+/* ============================================================
+   v3.2 头像菜单排版修整 + 更多动效
+   ============================================================ */
+
+/* ---- 头像菜单重排：顶部一条「账号横条」，下移的头像胶囊正好停在横条右侧 ---- */
+.user-menu { width: 238px; padding: 8px; }
+.user-menu-band {
+  height: 54px; display: flex; align-items: center; gap: 8px;
+  padding: 0 10px; margin-bottom: 6px; border-bottom: 1px dashed var(--line);
+}
+.user-menu-handle { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-menu-list { display: grid; gap: 2px; }
+.topbar-inner.is-user-open .user-chip { transform: translateY(62px); max-width: 200px; box-shadow: var(--shadow-lg); }
+.topbar-inner.is-user-open .user-menu-item { animation: menu-item-in .34s cubic-bezier(.2, .8, .3, 1) backwards; animation-delay: calc(var(--i, 0) * 55ms + 70ms); }
+@keyframes menu-item-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 720px) {
+  .topbar-inner.is-user-open .user-chip { padding: 3px 10px 3px 4px; transform: translateY(62px); max-width: 180px; }
+  .topbar-inner.is-user-open .user-chip-name { display: inline; }
+  .user-menu { width: 224px; }
+}
+
+/* ---- 页面切换 / 主题切换 交叉淡入淡出（支持 View Transitions 的浏览器自动生效） ---- */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: vt-out .2s ease both; }
+::view-transition-new(root) { animation: vt-in .28s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(6px) scale(.995); } to { opacity: 1; transform: none; } }
+
+/* ---- 点赞小爱心 ---- */
+.heart-fly { position: fixed; z-index: 260; pointer-events: none; line-height: 1; animation: heart-fly .82s cubic-bezier(.2, .7, .3, 1) forwards; text-shadow: 0 2px 6px rgba(215, 105, 141, .35); }
+@keyframes heart-fly {
+  0% { opacity: 0; transform: translate(0, 0) scale(.4) rotate(0deg); }
+  18% { opacity: 1; transform: translate(calc(var(--dx, 0px) * .3), -16px) scale(1) rotate(calc(var(--rot, 0deg) * .4)); }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), -58px) scale(1.2) rotate(var(--rot, 0deg)); }
+}
+
+/* ---- 回到顶部按钮 ---- */
+.back-top {
+  position: fixed; right: 18px; bottom: 28px; z-index: 80;
+  width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--modal-bg); color: var(--text-dim); border: var(--card-border);
+  box-shadow: var(--shadow-lg); font-size: 18px;
+  opacity: 0; transform: translateY(14px) scale(.85); pointer-events: none;
+  transition: opacity .25s, transform .32s cubic-bezier(.2, .9, .3, 1), color .2s, background .2s;
+}
+.back-top.is-show { opacity: 1; transform: none; pointer-events: auto; }
+.back-top:hover { color: var(--accent); transform: translateY(-3px); }
+@media (max-width: 720px) {
+  .back-top { right: 12px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); width: 40px; height: 40px; }
+}
+
+/* ---- hero 光扫 / 主按钮呼吸光晕 / 校徽悬停 ---- */
+.hero-banner .hero-shine {
+  position: absolute; inset: -40% -20%; z-index: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, .55) 50%, transparent 58%);
+  animation: hero-sweep 7s ease-in-out infinite;
+  mix-blend-mode: soft-light;
+}
+[data-theme="glass"] .hero-banner .hero-shine { background: linear-gradient(105deg, transparent 42%, rgba(157, 196, 255, .18) 50%, transparent 58%); mix-blend-mode: normal; }
+@keyframes hero-sweep { 0%, 55% { transform: translateX(-70%) rotate(.001deg); } 100% { transform: translateX(70%) rotate(.001deg); } }
+.hero-crest, .hero-text { position: relative; z-index: 1; }
+.hero-actions .btn-primary { animation: cta-breathe 3.4s ease-in-out infinite; }
+@keyframes cta-breathe { 0%, 100% { box-shadow: 0 6px 18px -10px var(--accent); } 50% { box-shadow: 0 10px 30px -10px var(--accent); } }
+.hero-crest img { transition: transform .5s cubic-bezier(.2, .9, .3, 1), filter .5s; }
+.hero-banner:hover .hero-crest img { transform: scale(1.05) rotate(-1.5deg); }
+
+/* ---- 顶部导航下划线滑动 ---- */
+.topnav-link::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: 5px; height: 2px;
+  border-radius: 2px; background: currentColor; opacity: .55;
+  transform: scaleX(0); transform-origin: left; transition: transform .28s cubic-bezier(.2, .8, .3, 1);
+}
+.topnav-link:hover::after { transform: scaleX(1); }
+.topnav-link.is-active::after { display: none; }
+
+/* ---- 卡片 / 图片 / 图标 微动 ---- */
+.post-title { transition: color .22s ease; }
+.post-card:hover .post-title { color: var(--accent); }
+.post-images img, .img-thumb img { transition: transform .38s cubic-bezier(.2, .8, .3, 1); }
+.post-images img:hover, .img-thumb:hover img { transform: scale(1.08); }
+.post-detail-images img { transition: transform .4s cubic-bezier(.2, .8, .3, 1), box-shadow .3s; }
+.post-detail-images img:hover { transform: scale(1.03); box-shadow: var(--shadow-lg); }
+.board-icon { transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+.board-card:hover .board-icon { transform: rotate(-7deg) scale(1.1); }
+.tab:active { transform: scale(.93); }
+.tab.is-active { animation: pill-in .3s cubic-bezier(.2, .9, .3, 1); }
+.lightbox img { animation: zoom-in .3s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes zoom-in { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
+.confession-hero::after { animation: heart-float 7s ease-in-out infinite, heart-beat 2.6s ease-in-out infinite; }
+@keyframes heart-beat { 0%, 100% { scale: 1; } 12% { scale: 1.08; } 24% { scale: 1; } 36% { scale: 1.05; } 48% { scale: 1; } }
+.reply-chip { animation: pill-in .28s ease; }
+
+/* ---- 菜单项图标 hover 弹一下 ---- */
+.user-menu-item .icon { transition: transform .22s cubic-bezier(.3, 1.5, .5, 1); }
+.user-menu-item:hover .icon { transform: scale(1.15); }
+
+/* ---- 减少动效偏好：关掉 View Transitions 与光扫 ---- */
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  .hero-banner .hero-shine, .hero-actions .btn-primary { animation: none; }
+}

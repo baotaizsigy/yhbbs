@@ -2,7 +2,7 @@
 import {
   sb, CONFIG, boot, qs, esc, icon, toast, emptyHtml, loadingHtml,
   fmtTime, fmtDateTime, fmtDate, isAdmin, openModal, closeModal, confirmDialog,
-  renderTurnstile, resetTurnstile,
+  renderTurnstile, resetTurnstile, countUp,
 } from './core.js';
 
 boot('admin', async (ctx) => {
@@ -141,6 +141,7 @@ boot('admin', async (ctx) => {
         ${items.map(([k, v]) => `<div class="kv"><b>${v ?? 0}</b><span>${esc(k)}</span></div>`).join('')}
       </div>
       <div class="banner" style="margin-top:16px">${icon('shield')}<div>管理后台仅管理员可见：未登录或其他账号访问 /admin 会自动跳回广场。匿名帖在后台会显示真实作者，班级/学号只有管理员能看到，仅用于管理，不要外传。</div></div>`;
+    panel.querySelectorAll('.kv b').forEach((b) => countUp(b, Number(b.textContent) || 0));
   }
 
   /* ---------------- 举报 ---------------- */

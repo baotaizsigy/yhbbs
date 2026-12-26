@@ -1,5 +1,5 @@
 // 广场
-import { sb, boot, qs, esc, avatarHtml, emptyHtml } from './core.js';
+import { sb, boot, qs, esc, avatarHtml, emptyHtml, countUp } from './core.js';
 import { createFeed } from './feed.js';
 
 boot('home', async (ctx) => {
@@ -71,5 +71,6 @@ async function loadSide() {
       <div><b>${st.users ?? 0}</b><span>同学</span></div>
       <div><b>${st.posts ?? 0}</b><span>帖子</span></div>
       <div><b>${st.comments ?? 0}</b><span>评论</span></div>`;
+    stats.querySelectorAll('b').forEach((b) => countUp(b, Number(b.textContent) || 0));
   }
 }

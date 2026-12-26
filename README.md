@@ -173,6 +173,6 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - **页面提示「请先完成人机验证」**：等 Turnstile 小框自动打勾后再点提交；如果被重置（比如密码错了），重新等它跑完即可。
 - **想换站名/默认主题**：改 `public/assets/js/config.js` 里的 `SITE_NAME`、`DEFAULT_THEME`（`snow` / `paper` / `glass`），以及各 HTML 的 `<title>`。
 - **主题**：顶栏主题按钮循环切换 snow（默认壁纸）/ paper（英华纸张）/ glass（深色玻璃）；链接后加 `?theme=paper` 之类可强制预览并记住。
-- **样式**：全部在 `public/assets/css/style.css`，三套主题各一节 token（`[data-theme="snow|paper|glass"]`），末尾「v2 视觉升级」是校徽 / hero / 动效 / 骨架屏，「v3」是顶栏滚动隐藏、头像下拉菜单、站长徽章、个人主页按钮下移。
+- **样式**：全部在 `public/assets/css/style.css`，三套主题各一节 token（`[data-theme="snow|paper|glass"]`），末尾「v2 视觉升级」是校徽 / hero / 动效 / 骨架屏，「v3」是顶栏滚动隐藏、头像下拉菜单、站长徽章、个人主页按钮下移，「v3.2」是移动端底部导航磨砂置顶 + 头像菜单重排 + 更多动效（页面/主题 View Transition 过场、点赞爱心飞散、数字滚动、hero 光扫与按钮呼吸光、回顶悬浮按钮、图片/图标悬停微动效）。
 - **改板块**：后台「板块」可增删改停用；默认板块种子在 `supabase/schema.sql` 的 `insert into public.boards` 处。
 - **动画**：`assets/js/fx.js`（飘落花瓣和雪点，切主题自动换配色，减少动效偏好下自动关闭）；CSS 里有卡片错峰进场、hover 抬升、按钮扫光、点赞心形弹跳、投票进度动画、骨架屏等。
