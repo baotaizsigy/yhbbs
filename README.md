@@ -55,7 +55,7 @@ functions/api/review.js   管理员审批（通过 / 拒绝并删除）
 functions/api/verify-turnstile.js  后台入口 / 通用 Turnstile 服务端校验
 functions/api/auth-rate.js        登录/注册 IP 限流（每 IP 15 分钟 3 次，登录+注册合并计数）
 supabase/schema.sql       全部表、视图、触发器、RPC、RLS、Storage 策略、种子数据
-supabase/migrations/      增量迁移（20261226_admin_ext.sql、20261227_guard_profile.sql、20261228_rate_boards_owner.sql）
+supabase/migrations/      增量迁移（20261226_admin_ext.sql、20261227_guard_profile.sql、20261228_rate_boards_owner.sql、20261229_hardening.sql）
 supabase/tests/           PGlite schema 行为测试 + 静态站自检脚本
 scripts/apply-schema.mjs  用 Management API 执行 schema.sql
 scripts/live-smoke.mjs    线上端到端回归（29 项）
@@ -134,6 +134,8 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - **封禁**：后台封禁时可填写原因（1 天 / 7 天 / 30 天 / 永久），原因会显示在对方页面顶部横幅；封禁（或待审核）账号不能发帖、评论、点赞、投票、私信、举报、上传图片、修改资料——全部由 RLS / 触发器 / RPC 在数据库层拦截。
 - **后台访问控制**：`/admin` 仅 `role = admin` 可进；未登录或普通用户访问由页面脚本立即 `location.replace('/')` 跳回广场。
 - **IP 限流**：每个 IP 15 分钟内最多登录 + 注册（含免邮箱申请）共 3 次。登录/邮箱注册提交前调 `/api/auth-rate` 记一次，免邮箱申请在 `/api/apply` 里共用同一张 `auth_rate_limits` 表；超限返回 429 并提示还需等待几分钟。
+- **资料字段收敛（20261229 加固）**：`profiles` 表只对 `anon/authenticated` 开放白名单列（id, username, display_name, avatar_url, bio, role, approved, is_owner, created_at）；`apply_note / banned_until / ban_reason` 匿名不可读。自己的完整资料走 `get_my_profile()` RPC；管理员看全量走 `admin_profiles` 视图（`where public.is_admin()`，普通用户查返回空）；`site_settings` 隐藏 `updated_by`；`anon` 对 `messages/reports/post_likes/comment_likes/poll_votes/sensitive_words` 的 SELECT 全部收回；Storage `media` 只允许本人目录 list（公开图片仍走 public URL）。
+- **安全响应头**：`_headers` 增加 CSP（白名单 self + Supabase 项目 + challenges.cloudflare.com）、HSTS、X-Frame-Options 等；密码最少 8 位（Supabase Auth 配置 + 前端/申请校验同步）。
 - **站长标识**：`profiles.is_owner = true` 的账号在全站名字旁显示绿色「站长」徽章（帖子、评论、资料页、顶栏头像、后台用户表）；已为 `eirra` 设置。要换人执行 `update public.profiles set is_owner = true where username = 'xxx';`（`post_feed` / `comment_feed` 视图已带 `author_is_owner`，匿名帖仍然脱敏）。
 
 ## 管理后台（`/admin.html`）
@@ -160,13 +162,14 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - 未来需要动 schema 时直接重跑 `supabase/schema.sql`（幂等，不会清数据）。
 
 本地验证：
-- `supabase/tests/schema.test.mjs`：PGlite（WASM 版 Postgres）跑完整 schema + 23 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
+- `supabase/tests/schema.test.mjs`：PGlite（WASM 版 Postgres）跑完整 schema + 24 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
 - `supabase/tests/validate-site.py`：静态自检（HTML 资源引用、JS 导入导出、页面 id、CSS 花括号）；
-- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 33 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/人机验证接口/免邮箱申请与审批/班级学号/IP 限流 3 次后 429），结束时自动删除 `smk*` 测试账号；需要 `.dev.vars` 里有 `SB_PAT`、`SB_REF`（脚本临时关闭/恢复 Supabase Auth 人机验证）和 `TURNSTILE_BYPASS_TOKEN`（Pages 端旁路）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
+- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 42 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/人机验证接口/免邮箱申请与审批/班级学号/IP 限流 3 次后 429/资料列白名单/admin_profiles 权限/anon 表面收缩），结束时自动删除 `smk*` 测试账号；需要 `.dev.vars` 里有 `SB_PAT`、`SB_REF`（脚本临时关闭/恢复 Supabase Auth 人机验证）和 `TURNSTILE_BYPASS_TOKEN`（Pages 端旁路）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
 
 ## 常见问题
 
 - **注册后登录提示邮箱没验证**：Supabase 关了 Confirm email 就不会出现；如果开着，点确认邮件里的链接。
+- **密码长度**：现在最少 8 位（Supabase Auth 已设置 `password_min_length = 8`，前端/免邮箱申请接口同步校验）。
 - **免邮箱申请提交报 500 / 「服务端未配置」**：Pages 项目还没设 `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` secret，或本地没建 `.dev.vars`。
 - **管理员审批报 401/403**：登录态过期，重新登录；或调用者不是 admin（只有 admin 能审批，版主不行）。
 - **人机验证转圈 / 加载失败**：检查 `config.js` 的 `TURNSTILE_SITE_KEY` 对应 widget 的域名列表包含当前访问域名；Pages 项目的 `TURNSTILE_SECRET_KEY` / `TURNSTILE_BYPASS_TOKEN` secret 是否设置后重新部署过（secret 改动需重新 deploy 才生效）。

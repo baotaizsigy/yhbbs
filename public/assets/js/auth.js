@@ -159,7 +159,7 @@ function initRegister() {
     if (displayName.length > 24) { errEl.textContent = '昵称最多 24 字'; return false; }
     if (!className) { errEl.textContent = '请填写班级'; return false; }
     if (!studentNo) { errEl.textContent = '请填写学号'; return false; }
-    if (password.length < 6) { errEl.textContent = '密码至少 6 位'; return false; }
+    if (password.length < 8) { errEl.textContent = '密码至少 8 位'; return false; }
     if (password !== password2) { errEl.textContent = '两次输入的密码不一样'; return false; }
     return true;
   }

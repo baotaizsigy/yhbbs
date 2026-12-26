@@ -415,15 +415,19 @@ async function main() {
     assert(typeof adminStats.pending_apps === 'number' && typeof adminStats.open_reports === 'number', 'admin_stats shape');
   });
 
-  await run('storage policies: own folder insert allowed, other folder denied, public read', async () => {
+  await run('storage policies: own folder insert allowed, other folder denied, anon/others cannot list', async () => {
     await tx('authenticated', users.bob, async () => {
       await q(`insert into storage.objects (bucket_id, name) values ('media', $1)`, [`${users.bob}/pic1.webp`]);
     });
     await expectError('authenticated', users.carol, async () => {
       await q(`insert into storage.objects (bucket_id, name) values ('media', $1)`, [`${users.bob}/evil.webp`]);
     }, /row-level security/i);
-    const seen = await tx('anon', null, async () => q(`select id from storage.objects where bucket_id = 'media'`));
-    assert(seen.length >= 1, 'public read failed');
+    const seenAnon = await tx('anon', null, async () => q(`select id from storage.objects where bucket_id = 'media'`));
+    assertEq(seenAnon.length, 0);
+    const seenOther = await tx('authenticated', users.carol, async () => q(`select id from storage.objects where bucket_id = 'media'`));
+    assertEq(seenOther.length, 0);
+    const seenOwn = await tx('authenticated', users.bob, async () => q(`select id from storage.objects where bucket_id = 'media'`));
+    assert(seenOwn.length >= 1, 'owner should read own folder');
   });
 
   await run('admin ext: site_settings public read / admin-only write; admin_logs staff-only', async () => {
@@ -499,6 +503,34 @@ async function main() {
       await tx('authenticated', users.bob, async () => { await q(`select * from public.auth_rate_limits`); });
     } catch (e) { denied = /permission denied/i.test(e.message); }
     assert(denied, 'auth_rate_limits should not be readable by authenticated');
+  });
+
+  await run('hardening: profiles column whitelist, get_my_profile, admin_profiles, anon select revoked', async () => {
+    const pub = await tx('anon', null, async () => q(`select username, display_name, role, is_owner from public.profiles limit 1`));
+    assert(pub.length >= 1, 'public cols should be readable');
+    await expectError('anon', null, async () => {
+      await q(`select apply_note from public.profiles limit 1`);
+    }, /permission denied/i);
+    await expectError('anon', null, async () => {
+      await q(`select banned_until from public.profiles limit 1`);
+    }, /permission denied/i);
+
+    const mine = await tx('authenticated', users.bob, async () => (await q(`select public.get_my_profile() as p`))[0].p);
+    assert(mine && mine.username === 'bob' && typeof mine.approved === 'boolean', 'get_my_profile shape: ' + JSON.stringify(mine));
+
+    await tx('authenticated', users.admin, async () => {
+      await q(`update public.profiles set banned_until = now() + interval '1 day', ban_reason = '私密原因' where id = $1`, [users.bob]);
+    });
+    const asBob = await tx('authenticated', users.bob, async () => q(`select id from public.admin_profiles`));
+    assertEq(asBob.length, 0);
+    const asAdmin = await tx('authenticated', users.admin, async () => q(`select id, ban_reason, class_name from public.admin_profiles where id = $1`, [users.bob]));
+    assertEq(asAdmin[0].ban_reason, '私密原因');
+    await tx('authenticated', users.admin, async () => {
+      await q(`update public.profiles set banned_until = null, ban_reason = null where id = $1`, [users.bob]);
+    });
+
+    await expectError('anon', null, async () => q(`select word from public.sensitive_words limit 1`), /permission denied/i);
+    await expectError('anon', null, async () => q(`select updated_by from public.site_settings limit 1`), /permission denied/i);
   });
 
   console.log(results.join('\n'));

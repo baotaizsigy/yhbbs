@@ -345,8 +345,8 @@ boot('admin', async (ctx) => {
 
   /* ---------------- 免邮箱申请 ---------------- */
   async function renderApps() {
-    const { data: apps, error } = await sb.from('profiles')
-      .select('id,username,display_name,apply_note,created_at,priv:profile_private(class_name,student_no)')
+    const { data: apps, error } = await sb.from('admin_profiles')
+      .select('id,username,display_name,apply_note,created_at,class_name,student_no')
       .eq('approved', false).order('created_at', { ascending: true });
     if (error) { panel.innerHTML = emptyHtml('加载失败', error.message); return; }
 
@@ -357,8 +357,8 @@ boot('admin', async (ctx) => {
           ${apps.map((a) => `<tr>
             <td class="nowrap"><b>@${esc(a.username)}</b></td>
             <td class="nowrap">${esc(a.display_name || '')}</td>
-            <td class="nowrap">${esc((a.priv && a.priv.class_name) || '—')}</td>
-            <td class="nowrap">${esc((a.priv && a.priv.student_no) || '—')}</td>
+            <td class="nowrap">${esc(a.class_name || '—')}</td>
+            <td class="nowrap">${esc(a.student_no || '—')}</td>
             <td style="max-width:320px">${esc(a.apply_note || '（没填）')}</td>
             <td class="nowrap">${esc(fmtDateTime(a.created_at))}</td>
             <td><div class="actions">
@@ -421,8 +421,8 @@ boot('admin', async (ctx) => {
 
     async function load() {
       const mySeq = ++seq;
-      let q = sb.from('profiles')
-        .select('id,username,display_name,role,approved,is_owner,banned_until,ban_reason,created_at,priv:profile_private(class_name,student_no)')
+      let q = sb.from('admin_profiles')
+        .select('id,username,display_name,role,approved,is_owner,banned_until,ban_reason,created_at,class_name,student_no')
         .order('created_at', { ascending: false }).limit(200);
       if (search) {
         const s = search.replace(/[,()%*]/g, ' ').trim();
@@ -446,8 +446,8 @@ boot('admin', async (ctx) => {
             ${!u.approved ? ' <span class="badge badge-warn">待审核</span>' : ''}
           </td>
           <td>${roleBadge}</td>
-          <td class="nowrap">${esc((u.priv && u.priv.class_name) || '—')}</td>
-          <td class="nowrap">${esc((u.priv && u.priv.student_no) || '—')}</td>
+          <td class="nowrap">${esc(u.class_name || '—')}</td>
+          <td class="nowrap">${esc(u.student_no || '—')}</td>
           <td>${banned
             ? `<span class="badge badge-bad">已封禁</span>${u.ban_reason ? `<div class="small muted">${esc(u.ban_reason)}</div>` : ''}`
             : '<span class="badge badge-ok">正常</span>'}</td>

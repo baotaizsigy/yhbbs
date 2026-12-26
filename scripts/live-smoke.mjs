@@ -77,7 +77,7 @@ try {
   await rest('auth_rate_limits?id=gt.0', { method: 'DELETE', token: SVC, apikey: SVC }); // 清空登录/注册限流记录
   // 站长可能在后台改过敏感词：测试前确保 '代考' 在列表里（用 service_role 临时加，结束时删掉）
   {
-    const ex = await rest('sensitive_words?word=eq.' + encodeURIComponent('代考') + '&select=id');
+    const ex = await rest('sensitive_words?word=eq.' + encodeURIComponent('代考') + '&select=id', { token: SVC, apikey: SVC });
     if (!(ex.json || []).length) {
       const r = await rest('sensitive_words', { method: 'POST', token: SVC, apikey: SVC, headers: { Prefer: 'return=minimal' }, body: { word: '代考' } });
       addedWord = r.status < 300;
@@ -277,6 +277,28 @@ try {
       check('rejected user profile exists before reject', false, 'profile not found after apply');
     }
   }
+  /* 14. security hardening: profiles column whitelist / admin_profiles / anon surface */
+  {
+    const priv = await rest('profiles?select=apply_note&limit=1');
+    check('anon cannot read profiles.apply_note (column revoked)', priv.status === 401 || priv.status === 403, `HTTP ${priv.status} ${priv.text.slice(0, 80)}`);
+    const pubp = await rest('profiles?select=username,display_name,role,is_owner&limit=1');
+    check('anon can read public profile columns', pubp.status === 200, `HTTP ${pubp.status}`);
+    const mine = await rest('rpc/get_my_profile', { method: 'POST', token: B.token, body: {} });
+    check('get_my_profile returns own full profile', mine.status === 200 && mine.json?.username === U.user, `HTTP ${mine.status} ${mine.text.slice(0, 80)}`);
+    const apBob = await rest('admin_profiles?select=id', { token: B.token });
+    check('admin_profiles hidden from regular user', apBob.status === 200 && Array.isArray(apBob.json) && apBob.json.length === 0, `${apBob.status} ${apBob.text.slice(0, 80)}`);
+    const apAdmin = await rest('admin_profiles?select=id,class_name&limit=5', { token: A.token });
+    check('admin_profiles visible to admin', apAdmin.status === 200 && Array.isArray(apAdmin.json) && apAdmin.json.length >= 1, `${apAdmin.status} ${apAdmin.text.slice(0, 80)}`);
+    const sw = await rest('sensitive_words?select=word&limit=1');
+    check('anon cannot read sensitive_words', sw.status === 401 || sw.status === 403, `HTTP ${sw.status}`);
+    const su = await rest('site_settings?select=updated_by&limit=1');
+    check('anon cannot read site_settings.updated_by', su.status === 401 || su.status === 403, `HTTP ${su.status}`);
+    const sv = await rest('site_settings?select=key,value');
+    check('anon can read site_settings key/value', sv.status === 200 && Array.isArray(sv.json), `HTTP ${sv.status}`);
+    const list = await req('POST', `${SB}/storage/v1/object/list/media`, { apikey: ANON, token: ANON, body: { prefix: '', limit: 10 } });
+    check('anon storage list returns nothing', (list.status === 200 && Array.isArray(list.json) && list.json.length === 0) || list.status === 403, `${list.status} ${list.text.slice(0, 80)}`);
+  }
+
   /* 13. IP 限流：15 分钟内登录/注册合计最多 3 次，第 4 次 429 */
   {
     await rest('auth_rate_limits?id=gt.0', { method: 'DELETE', token: SVC, apikey: SVC });

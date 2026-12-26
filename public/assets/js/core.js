@@ -215,7 +215,8 @@ export async function getAuth(force = false) {
         const user = session?.user || null;
         let profile = null;
         if (user) {
-          const { data: p } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+          // profiles 表做了列级收紧，自己的完整资料（含封禁/审核状态）走 get_my_profile RPC
+          const { data: p } = await sb.rpc('get_my_profile');
           profile = p || null;
         }
         _ctx = { user, profile, session };

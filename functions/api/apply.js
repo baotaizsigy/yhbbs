@@ -80,8 +80,8 @@ export async function onRequestPost({ request, env }) {
   if (!studentNo || studentNo.length > 20) {
     return json({ ok: false, error: '请填写学号' }, 400);
   }
-  if (password.length < 6) {
-    return json({ ok: false, error: '密码至少 6 位' }, 400);
+  if (password.length < 8) {
+    return json({ ok: false, error: '密码至少 8 位' }, 400);
   }
   if (password.length > 72) {
     return json({ ok: false, error: '密码太长了' }, 400);
