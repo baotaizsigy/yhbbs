@@ -9,8 +9,8 @@ export const CONFIG = {
   // 免邮箱注册使用的占位邮箱域名（仅用于用户名映射，不会真的发信）
   NOEMAIL_DOMAIN: 'noemail.yinghua.local',
 
-  // 'paper' 校园纸张暖色风 | 'glass' 深色玻璃风（eigate 同款）
-  DEFAULT_THEME: 'paper',
+  // 'snow' 云端雪林壁纸风（默认）| 'paper' 英华纸张风 | 'glass' 深色玻璃风（eigate 同款）
+  DEFAULT_THEME: 'snow',
 
   DEFAULT_BOARD: 'campus-life',
   MAX_IMAGE_MB: 8,

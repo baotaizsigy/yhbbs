@@ -1,5 +1,6 @@
 // 公共前端模块：Supabase 客户端、登录态、顶栏、主题切换、弹层、上传、发帖卡片
 import { CONFIG } from './config.js';
+import { initFx } from './fx.js';
 export { CONFIG };
 
 export const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
@@ -79,7 +80,10 @@ const ICON_PATHS = {
   reply: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   board: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  mark: '<path d="M5 12l5 5 9-10"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  sparkle: '<path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M6 17h13"/>',
   alert: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
 };
@@ -254,6 +258,25 @@ export function accountNoticeHtml(ctx) {
   return '';
 }
 
+/* ---------------- 主题 ---------------- */
+export const THEMES = [
+  { id: 'snow', label: '云端雪林', icon: 'sparkle', color: '#eef1f9' },
+  { id: 'paper', label: '英华纸张', icon: 'book', color: '#f6f1e6' },
+  { id: 'glass', label: '深色玻璃', icon: 'moon', color: '#050507' },
+];
+export function currentTheme() {
+  const t = document.documentElement.getAttribute('data-theme');
+  return THEMES.some((x) => x.id === t) ? t : THEMES[0].id;
+}
+export function applyTheme(id, persist = true) {
+  const t = THEMES.find((x) => x.id === id) || THEMES[0];
+  document.documentElement.setAttribute('data-theme', t.id);
+  if (persist) { try { localStorage.setItem('yh-theme', t.id); } catch { /* ignore */ } }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t.color);
+  return t;
+}
+
 /* ---------------- 顶栏 ---------------- */
 const NAV_ITEMS = [
   ['home', '广场', '/'],
@@ -269,7 +292,7 @@ export function renderHeader(active, ctx) {
 
   const user = ctx?.user;
   const profile = ctx?.profile;
-  const theme = document.documentElement.getAttribute('data-theme') === 'glass' ? 'glass' : 'paper';
+  const theme = THEMES.find((x) => x.id === currentTheme()) || THEMES[0];
 
   const navHtml = NAV_ITEMS.map(([key, label, href]) => {
     const dot = key === 'messages' && profile?.approved ? '<span class="nav-dot" id="nav-unread" hidden></span>' : '';
@@ -298,11 +321,11 @@ export function renderHeader(active, ctx) {
       <div class="topbar-inner">
         <div class="topbar-row">
           <a class="brand" href="/" aria-label="${esc(CONFIG.SITE_NAME)} 首页">
-            <span class="brand-seal">英</span><span class="brand-name">${esc(CONFIG.SITE_NAME)}</span>
+            <span class="brand-seal"><img src="/assets/img/crest.png" alt=""></span><span class="brand-name">${esc(CONFIG.SITE_NAME)}</span>
           </a>
           <nav class="topnav" aria-label="主导航">${navHtml}</nav>
           <div class="topbar-right">
-            <button class="icon-btn" id="theme-toggle" title="切换主题（深色玻璃 / 校园纸张）" aria-label="切换主题">${icon(theme === 'glass' ? 'sun' : 'moon')}</button>
+            <button class="icon-btn" id="theme-toggle" title="主题：${theme.label}（点击切换）" aria-label="切换主题">${icon(theme.icon)}</button>
             ${rightHtml}
           </div>
         </div>
@@ -310,14 +333,15 @@ export function renderHeader(active, ctx) {
     </div>`;
 
   qs('#theme-toggle', host)?.addEventListener('click', () => {
-    const cur = document.documentElement.getAttribute('data-theme') === 'glass' ? 'glass' : 'paper';
-    const next = cur === 'glass' ? 'paper' : 'glass';
-    document.documentElement.setAttribute('data-theme', next);
-    try { localStorage.setItem('yh-theme', next); } catch { /* ignore */ }
+    const idx = THEMES.findIndex((x) => x.id === currentTheme());
+    const next = THEMES[(idx + 1) % THEMES.length];
+    applyTheme(next.id);
     const btn = qs('#theme-toggle', host);
-    if (btn) btn.innerHTML = icon(next === 'glass' ? 'sun' : 'moon');
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', next === 'glass' ? '#050507' : '#f4f1ec');
+    if (btn) {
+      btn.innerHTML = icon(next.icon);
+      btn.title = `主题：${next.label}（点击切换）`;
+    }
+    toast(`主题：${next.label}`, 'ok');
   });
 
   qs('#logout-btn', host)?.addEventListener('click', async () => {
@@ -345,6 +369,7 @@ export async function syncUnreadBadge() {
 export async function boot(active, onReady) {
   const ctx = await getAuth();
   renderHeader(active, ctx);
+  renderFooter();
   if (onReady) {
     try {
       await onReady(ctx);
@@ -356,8 +381,33 @@ export async function boot(active, onReady) {
   return ctx;
 }
 
+export function renderFooter() {
+  const f = document.querySelector('.site-footer .footer-inner');
+  if (!f || f.__yhDone) return;
+  f.__yhDone = true;
+  f.innerHTML = `
+    <div class="footer-brand">
+      <img class="footer-logo" src="/assets/img/crest.png" alt="">
+      <div><b>${esc(CONFIG.SITE_NAME)}</b><span>佛山英华学校 · 同学之间自愿交流信息的平台</span></div>
+    </div>
+    <div class="footer-links">
+      <a href="/about.html">规则与免责声明</a>
+      <a href="/forum.html">板块</a>
+      <a href="/confession.html">表白墙</a>
+      <a href="/register.html">注册</a>
+    </div>`;
+}
+
 /* ---------------- 加载 / 空态 ---------------- */
-export const loadingHtml = (text = '加载中…') => `<div class="loading-wrap"><div class="spinner"></div>${esc(text)}</div>`;
+export const loadingHtml = (text = '加载中…') => `
+  <div class="skeleton-card" aria-label="${esc(text)}" aria-busy="true">
+    <div class="sk-row"><span class="sk sk-avatar"></span><span class="sk sk-line w35"></span></div>
+    <span class="sk sk-line w90"></span><span class="sk sk-line w70"></span><span class="sk sk-line w55"></span>
+  </div>
+  <div class="skeleton-card" aria-hidden="true">
+    <div class="sk-row"><span class="sk sk-avatar"></span><span class="sk sk-line w35"></span></div>
+    <span class="sk sk-line w90"></span><span class="sk sk-line w55"></span>
+  </div>`;
 export const emptyHtml = (title, sub = '') => `<div class="empty"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
 
 /* ---------------- 上传 ---------------- */
@@ -488,7 +538,8 @@ export function anonAlias(id) {
   return '匿名同学 #' + String(id || '').replace(/-/g, '').slice(0, 4);
 }
 
-export function postCardHtml(p, ctx) {
+export function postCardHtml(p, ctx, index = 0) {
+  const delay = Math.min(index || 0, 9) * 45;
   const displayName = p.is_anonymous ? anonAlias(p.id) : (p.author_name || '用户');
   const profileHref = !p.is_anonymous && p.author_username
     ? `/user.html?username=${encodeURIComponent(p.author_username)}`
@@ -512,7 +563,7 @@ export function postCardHtml(p, ctx) {
     : avatarHtml({ display_name: displayName, avatar_url: p.author_avatar }, 34);
 
   return `
-  <article class="post-card" data-post-id="${esc(p.id)}">
+  <article class="post-card" data-post-id="${esc(p.id)}" style="--d:${delay}ms">
     <div class="post-head">
       ${authorAvatar}
       <div class="post-meta">
@@ -571,6 +622,7 @@ export function boardIcon(b) {
 
 /* 模块加载时补一次图钉（页面脚本执行时 body 已存在） */
 injectSprite();
+initFx();
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const root = qs('#modal-root');

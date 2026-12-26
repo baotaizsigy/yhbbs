@@ -35,7 +35,19 @@ boot('home', async (ctx) => {
   });
 
   loadSide();
+  loadSettings();
 });
+
+async function loadSettings() {
+  try {
+    const { data } = await sb.from('site_settings').select('key,value').in('key', ['announcement', 'home_tagline']);
+    const map = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
+    const sub = qs('#home-sub');
+    if (sub && typeof map.home_tagline === 'string' && map.home_tagline.trim()) sub.textContent = map.home_tagline.trim();
+    const ann = qs('#side-announcement');
+    if (ann && typeof map.announcement === 'string' && map.announcement.trim()) ann.textContent = map.announcement.trim();
+  } catch { /* 设置读取失败不影响页面 */ }
+}
 
 async function loadSide() {
   const el = qs('#side-boards');

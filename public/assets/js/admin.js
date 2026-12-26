@@ -15,8 +15,9 @@ boot('admin', async (ctx) => {
     ['overview', '概览'],
     ['reports', '举报'],
     ['posts', '帖子'],
+    ['comments', '评论'],
     ['apps', '免邮箱申请'],
-    ...(admin ? [['users', '用户'], ['words', '敏感词'], ['boards', '板块']] : []),
+    ...(admin ? [['users', '用户'], ['words', '敏感词'], ['boards', '板块'], ['settings', '站点设置'], ['logs', '操作记录']] : []),
   ];
   let current = 'overview';
 
@@ -26,6 +27,12 @@ boot('admin', async (ctx) => {
     </div>
     <div class="card admin-panel" id="admin-panel">${loadingHtml()}</div>`;
   const panel = qs('#admin-panel');
+
+  async function adminLog(action, detail = '') {
+    try {
+      await sb.from('admin_logs').insert({ actor_id: ctx.user.id, action: String(action).slice(0, 40), detail: String(detail).slice(0, 300) });
+    } catch { /* 记录失败不影响操作 */ }
+  }
 
   qs('#admin-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-tab]');
@@ -39,10 +46,13 @@ boot('admin', async (ctx) => {
     overview: renderOverview,
     reports: renderReports,
     posts: renderPosts,
+    comments: renderComments,
     apps: renderApps,
     users: renderUsers,
     words: renderWords,
     boards: renderBoards,
+    settings: renderSettings,
+    logs: renderLogs,
   };
 
   async function renderTab() {
@@ -66,6 +76,10 @@ boot('admin', async (ctx) => {
       ['待处理举报', data.open_reports],
       ['待审核申请', data.pending_apps],
       ['私信总数', data.messages],
+      ['已移除帖子', data.removed_posts],
+      ['已移除评论', data.removed_comments],
+      ['封禁中的用户', data.banned_users],
+      ['敏感词', data.sensitive_words],
     ];
     panel.innerHTML = `<h2 class="card-title">数据概览</h2>
       <div class="kv-grid">
@@ -181,6 +195,7 @@ boot('admin', async (ctx) => {
       btn.disabled = false;
       if (e) return toast(e.message, 'error');
       toast('帖子已删除', 'ok');
+      await adminLog('删除帖子', '举报处理 · 帖子 ' + String(btn.dataset.removePost).slice(0, 8));
       renderTab();
     }));
     panel.querySelectorAll('[data-remove-comment]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -189,6 +204,7 @@ boot('admin', async (ctx) => {
       btn.disabled = false;
       if (e) return toast(e.message, 'error');
       toast('评论已删除', 'ok');
+      await adminLog('删除评论', '举报处理 · 评论 ' + String(btn.dataset.removeComment).slice(0, 8));
       renderTab();
     }));
     panel.querySelectorAll('[data-resolve]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -197,6 +213,7 @@ boot('admin', async (ctx) => {
         .eq('id', btn.dataset.resolve);
       if (e) return toast(e.message, 'error');
       toast('已标记处理', 'ok');
+      await adminLog('处理举报', '标记已处理 · ' + String(btn.dataset.resolve).slice(0, 8));
       renderTab();
     }));
     panel.querySelectorAll('[data-dismiss]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -205,6 +222,7 @@ boot('admin', async (ctx) => {
         .eq('id', btn.dataset.dismiss);
       if (e) return toast(e.message, 'error');
       toast('已忽略', 'ok');
+      await adminLog('处理举报', '忽略 · ' + String(btn.dataset.dismiss).slice(0, 8));
       renderTab();
     }));
   }
@@ -252,6 +270,7 @@ boot('admin', async (ctx) => {
         const { error: e } = await sb.from('posts').update({ status: btn.dataset.to }).eq('id', btn.dataset.status);
         if (e) { btn.disabled = false; return toast(e.message, 'error'); }
         toast(btn.dataset.to === 'removed' ? '已移除' : '已恢复', 'ok');
+        await adminLog(btn.dataset.to === 'removed' ? '移除帖子' : '恢复帖子', '帖子 ' + String(btn.dataset.status).slice(0, 8));
         renderTab();
       }));
       tbody.querySelectorAll('[data-pin]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -259,6 +278,7 @@ boot('admin', async (ctx) => {
         const { error: e } = await sb.from('posts').update({ is_pinned: btn.dataset.val === 'true' }).eq('id', btn.dataset.pin);
         if (e) { btn.disabled = false; return toast(e.message, 'error'); }
         toast('已更新置顶', 'ok');
+        await adminLog('修改置顶', '帖子 ' + String(btn.dataset.pin).slice(0, 8) + ' → ' + (btn.dataset.val === 'true' ? '置顶' : '取消置顶'));
         renderTab();
       }));
     }
@@ -284,8 +304,8 @@ boot('admin', async (ctx) => {
             <td style="max-width:320px">${esc(a.apply_note || '（没填）')}</td>
             <td class="nowrap">${esc(fmtDateTime(a.created_at))}</td>
             <td><div class="actions">
-              <button class="btn btn-primary btn-sm" type="button" data-review="approve" data-id="${esc(a.id)}">通过</button>
-              <button class="btn btn-danger btn-sm" type="button" data-review="reject" data-id="${esc(a.id)}">拒绝并删除</button>
+              <button class="btn btn-primary btn-sm" type="button" data-review="approve" data-id="${esc(a.id)}" data-username="${esc(a.username)}">通过</button>
+              <button class="btn btn-danger btn-sm" type="button" data-review="reject" data-id="${esc(a.id)}" data-username="${esc(a.username)}">拒绝并删除</button>
             </div></td>
           </tr>`).join('')}
         </tbody>
@@ -302,6 +322,7 @@ boot('admin', async (ctx) => {
       const okResp = await reviewApi(uid, action);
       if (!okResp) { btn.disabled = false; return; }
       toast(action === 'approve' ? '已通过审核' : '已拒绝并删除', 'ok');
+      await adminLog(action === 'approve' ? '通过免邮箱申请' : '拒绝免邮箱申请', '@' + (btn.dataset.username || uid.slice(0, 8)));
       renderTab();
     }));
   }
@@ -373,9 +394,9 @@ boot('admin', async (ctx) => {
           <td><div class="actions">
             ${isSelf ? '<span class="small muted">这是你自己</span>' : `
               ${banned
-                ? `<button class="btn btn-ghost btn-sm" type="button" data-unban="${esc(u.id)}">解封</button>`
-                : `<button class="btn btn-danger btn-sm" type="button" data-ban="${esc(u.id)}" data-name="${esc(u.display_name || u.username)}">封禁</button>`}
-              <select class="select input-sm" data-role="${esc(u.id)}" aria-label="修改角色" style="width:auto;padding:5px 28px 5px 10px">
+                ? `<button class="btn btn-ghost btn-sm" type="button" data-unban="${esc(u.id)}" data-username="${esc(u.username)}">解封</button>`
+                : `<button class="btn btn-danger btn-sm" type="button" data-ban="${esc(u.id)}" data-name="${esc(u.display_name || u.username)}" data-username="${esc(u.username)}">封禁</button>`}
+              <select class="select input-sm" data-role="${esc(u.id)}" data-username="${esc(u.username)}" aria-label="修改角色" style="width:auto;padding:5px 28px 5px 10px">
                 <option value="user" ${u.role === 'user' ? 'selected' : ''}>普通用户</option>
                 <option value="mod" ${u.role === 'mod' ? 'selected' : ''}>版主</option>
                 <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>管理员</option>
@@ -419,6 +440,7 @@ boot('admin', async (ctx) => {
           if (be) return toast(be.message, 'error');
           closeModal();
           toast('已封禁', 'ok');
+          await adminLog('封禁用户', '@' + btn.dataset.username + ' ' + (days === 0 ? '永久' : days + ' 天') + (reason ? '：' + reason : ''));
           load();
         });
       }));
@@ -427,6 +449,7 @@ boot('admin', async (ctx) => {
         const { error: ue } = await sb.from('profiles').update({ banned_until: null, ban_reason: null }).eq('id', btn.dataset.unban);
         if (ue) return toast(ue.message, 'error');
         toast('已解封', 'ok');
+        await adminLog('解封用户', '@' + btn.dataset.username);
         load();
       }));
 
@@ -434,6 +457,8 @@ boot('admin', async (ctx) => {
         const { error: re } = await sb.from('profiles').update({ role: sel.value }).eq('id', sel.dataset.role);
         if (re) { toast(re.message, 'error'); load(); return; }
         toast('角色已更新', 'ok');
+        const roleName = { user: '普通用户', mod: '版主', admin: '管理员' }[sel.value] || sel.value;
+        await adminLog('修改角色', '@' + sel.dataset.username + ' → ' + roleName);
         load();
       }));
     }
@@ -477,6 +502,7 @@ boot('admin', async (ctx) => {
         toast(/duplicate/i.test(we.message || '') ? '这个词已经在列表里了' : we.message, 'error');
         return;
       }
+      await adminLog('添加敏感词', word);
       toast('已添加', 'ok');
       renderTab();
     }
@@ -485,8 +511,10 @@ boot('admin', async (ctx) => {
       if (e.key === 'Enter') { e.preventDefault(); addWord(); }
     });
     panel.querySelectorAll('[data-del-word]').forEach((btn) => btn.addEventListener('click', async () => {
+      const wordText = btn.closest('tr')?.querySelector('b')?.textContent || '';
       const { error: de } = await sb.from('sensitive_words').delete().eq('id', btn.dataset.delWord);
       if (de) return toast(de.message, 'error');
+      await adminLog('删除敏感词', wordText);
       toast('已删除', 'ok');
       renderTab();
     }));
@@ -508,9 +536,12 @@ boot('admin', async (ctx) => {
             <td>${b.kind === 'confession' ? '<span class="badge badge-warm">表白墙</span>' : '<span class="badge">论坛</span>'}</td>
             <td>${b.sort_order}</td>
             <td>${b.is_active ? '<span class="badge badge-ok">启用</span>' : '<span class="badge">停用</span>'}</td>
-            <td>${b.kind === 'confession'
-              ? '<span class="small muted">不可停用</span>'
-              : `<button class="btn btn-ghost btn-sm" type="button" data-toggle-board="${esc(b.id)}" data-active="${b.is_active ? 'false' : 'true'}">${b.is_active ? '停用' : '启用'}</button>`}</td>
+            <td><div class="actions">
+              <button class="btn btn-ghost btn-sm" type="button" data-edit-board="${esc(b.id)}">编辑</button>
+              ${b.kind === 'confession'
+                ? '<span class="small muted">表白墙不可停用</span>'
+                : `<button class="btn btn-ghost btn-sm" type="button" data-toggle-board="${esc(b.id)}" data-active="${b.is_active ? 'false' : 'true'}">${b.is_active ? '停用' : '启用'}</button>`}
+            </div></td>
           </tr>`).join('')}
         </tbody>
       </table></div>
@@ -528,8 +559,15 @@ boot('admin', async (ctx) => {
       btn.disabled = true;
       const { error: be } = await sb.from('boards').update({ is_active: btn.dataset.active === 'true' }).eq('id', btn.dataset.toggleBoard);
       if (be) { btn.disabled = false; return toast(be.message, 'error'); }
+      const bName = btn.closest('tr')?.querySelector('b')?.textContent || '';
+      await adminLog(btn.dataset.active === 'true' ? '启用板块' : '停用板块', bName);
       toast('已更新', 'ok');
       renderTab();
+    }));
+
+    panel.querySelectorAll('[data-edit-board]').forEach((btn) => btn.addEventListener('click', () => {
+      const b = (boards || []).find((x) => String(x.id) === btn.dataset.editBoard);
+      if (b) openBoardEdit(b);
     }));
 
     qs('#nb-add').addEventListener('click', async () => {
@@ -542,7 +580,149 @@ boot('admin', async (ctx) => {
       if (!name) return toast('请填写板块名称', 'warn');
       const { error: ie } = await sb.from('boards').insert({ slug, name, icon, sort_order: sort, description });
       if (ie) return toast(/duplicate/i.test(ie.message || '') ? 'slug 已存在' : ie.message, 'error');
+      await adminLog('添加板块', name + '（' + slug + '）');
       toast('板块已添加', 'ok');
+      renderTab();
+    });
+  }
+
+  /* ---------------- 评论管理 ---------------- */
+  async function renderComments() {
+    const { data: comments, error } = await sb.from('comments')
+      .select('id,post_id,content,status,is_anonymous,like_count,created_at,author:profiles!comments_author_id_fkey(username,display_name),post:posts!comments_post_id_fkey(id,title)')
+      .order('created_at', { ascending: false }).limit(100);
+    if (error) { panel.innerHTML = emptyHtml('加载失败', error.message); return; }
+
+    panel.innerHTML = `<h2 class="card-title">评论管理 <span class="muted small">（最近 100 条，含已删除）</span></h2>
+      <div class="admin-toolbar"><input class="input input-sm" id="comment-filter" placeholder="筛选：内容 / 作者 / 帖子"></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>评论</th><th>所属帖子</th><th>作者</th><th>赞</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="comment-rows"></tbody>
+      </table></div>`;
+    const tbody = qs('#comment-rows');
+
+    function draw(filter = '') {
+      const f = filter.trim().toLowerCase();
+      const list = (comments || []).filter((c) => !f || [c.content, c.author?.username, c.author?.display_name, c.post?.title]
+        .join(' ').toLowerCase().includes(f));
+      tbody.innerHTML = list.length ? list.map((c) => `<tr>
+        <td style="max-width:300px">
+          <div>${esc(String(c.content || '').slice(0, 90))}</div>
+          ${c.is_anonymous ? '<span class="badge badge-warn">匿名</span>' : ''}
+        </td>
+        <td style="max-width:220px">${c.post ? `<a href="/post.html?id=${esc(c.post.id)}" target="_blank" rel="noopener">${esc(c.post.title || '（无标题）')}</a>` : '<span class="muted">已不存在</span>'}</td>
+        <td class="nowrap">${c.author ? `@${esc(c.author.username)}` : '-'}</td>
+        <td>${c.like_count ?? 0}</td>
+        <td>${c.status === 'published' ? '<span class="badge badge-ok">正常</span>' : '<span class="badge badge-bad">已删除</span>'}</td>
+        <td><div class="actions">
+          ${c.status === 'published'
+            ? `<button class="btn btn-danger btn-sm" type="button" data-cstatus="${esc(c.id)}" data-to="removed" data-text="${esc(String(c.content || '').slice(0, 30))}">删除</button>`
+            : `<button class="btn btn-ghost btn-sm" type="button" data-cstatus="${esc(c.id)}" data-to="published" data-text="${esc(String(c.content || '').slice(0, 30))}">恢复</button>`}
+          ${c.post ? `<a class="btn btn-ghost btn-sm" href="/post.html?id=${esc(c.post.id)}#comments" target="_blank" rel="noopener">查看</a>` : ''}
+        </div></td>
+      </tr>`).join('') : '<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">没有匹配的评论</td></tr>';
+
+      tbody.querySelectorAll('[data-cstatus]').forEach((btn) => btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const { error: e } = await sb.from('comments').update({ status: btn.dataset.to }).eq('id', btn.dataset.cstatus);
+        if (e) { btn.disabled = false; return toast(e.message, 'error'); }
+        await adminLog(btn.dataset.to === 'removed' ? '删除评论' : '恢复评论', '「' + (btn.dataset.text || '') + '」');
+        toast(btn.dataset.to === 'removed' ? '评论已删除' : '评论已恢复', 'ok');
+        renderTab();
+      }));
+    }
+    draw('');
+    qs('#comment-filter').addEventListener('input', (e) => draw(e.target.value));
+  }
+
+  /* ---------------- 站点设置（仅管理员） ---------------- */
+  async function renderSettings() {
+    const { data, error } = await sb.from('site_settings').select('key,value');
+    if (error) { panel.innerHTML = emptyHtml('加载失败', error.message); return; }
+    const map = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
+    const tagline = typeof map.home_tagline === 'string' ? map.home_tagline : '';
+    const announcement = typeof map.announcement === 'string' ? map.announcement : '';
+    panel.innerHTML = `<h2 class="card-title">站点设置</h2>
+      <p class="small muted" style="margin-bottom:10px">保存后刷新首页生效。</p>
+      <form id="settings-form" class="modal-body" style="max-width:640px">
+        <div class="field">
+          <label for="st-tagline">广场副标题</label>
+          <input class="input" id="st-tagline" maxlength="60" value="${esc(tagline)}" placeholder="英华同学都在聊什么">
+        </div>
+        <div class="field">
+          <label for="st-announcement">小站公告（首页右侧「小站公告」卡片）</label>
+          <textarea class="textarea" id="st-announcement" rows="4" maxlength="300" style="min-height:100px">${esc(announcement)}</textarea>
+        </div>
+        <div class="row">
+          <button class="btn btn-primary" type="submit" id="st-save">保存设置</button>
+          <span class="small muted">公告和副标题所有访客可见，请勿写敏感内容</span>
+        </div>
+      </form>`;
+    qs('#settings-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = qs('#st-save');
+      btn.disabled = true;
+      const now = new Date().toISOString();
+      const rows = [
+        { key: 'announcement', value: qs('#st-announcement').value.trim(), updated_by: ctx.user.id, updated_at: now },
+        { key: 'home_tagline', value: qs('#st-tagline').value.trim() || '英华同学都在聊什么', updated_by: ctx.user.id, updated_at: now },
+      ];
+      const { error: se } = await sb.from('site_settings').upsert(rows, { onConflict: 'key' });
+      btn.disabled = false;
+      if (se) return toast(se.message, 'error');
+      await adminLog('更新站点设置', '副标题「' + rows[1].value + '」');
+      toast('设置已保存', 'ok');
+    });
+  }
+
+  /* ---------------- 操作记录（仅管理员） ---------------- */
+  async function renderLogs() {
+    const { data: logs, error } = await sb.from('admin_logs')
+      .select('id,action,detail,created_at,actor:profiles!admin_logs_actor_id_fkey(username,display_name)')
+      .order('created_at', { ascending: false }).limit(150);
+    if (error) { panel.innerHTML = emptyHtml('加载失败', error.message); return; }
+    panel.innerHTML = `<h2 class="card-title">操作记录 <span class="muted small">（最近 150 条）</span></h2>
+      ${logs && logs.length ? `<div class="table-wrap"><table class="table">
+        <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>详情</th></tr></thead>
+        <tbody>${logs.map((l) => `<tr>
+          <td class="nowrap small">${esc(fmtDateTime(l.created_at))}</td>
+          <td class="nowrap">${l.actor ? `@${esc(l.actor.username)}` : '<span class="muted">已注销</span>'}</td>
+          <td class="nowrap"><span class="badge badge-accent">${esc(l.action)}</span></td>
+          <td style="max-width:360px">${esc(l.detail || '')}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : emptyHtml('还没有操作记录', '删除帖子、封禁用户、修改设置等动作会记在这里')}`;
+  }
+
+  /* ---------------- 板块编辑弹窗 ---------------- */
+  function openBoardEdit(b) {
+    openModal(`<div class="modal" role="dialog" aria-modal="true">
+      <button class="icon-btn modal-close" type="button" data-close aria-label="关闭">${icon('close')}</button>
+      <h3 class="modal-title">编辑板块 <span class="muted small mono">#${esc(b.slug)}</span></h3>
+      <form id="board-form" class="modal-body">
+        <div class="field"><label for="be-name">名称</label><input class="input" id="be-name" maxlength="20" value="${esc(b.name)}"></div>
+        <div class="field"><label for="be-desc">描述</label><input class="input" id="be-desc" maxlength="120" value="${esc(b.description || '')}"></div>
+        <div class="field"><label for="be-icon">图标字</label><input class="input" id="be-icon" maxlength="4" value="${esc(b.icon || '')}"></div>
+        <div class="field"><label for="be-sort">排序（小的在前）</label><input class="input" id="be-sort" type="number" value="${Number(b.sort_order) || 100}"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>`);
+    qs('#board-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = qs('#be-name').value.trim();
+      if (!name) return toast('名称不能为空', 'warn');
+      const { error } = await sb.from('boards').update({
+        name,
+        description: qs('#be-desc').value.trim(),
+        icon: qs('#be-icon').value.trim(),
+        sort_order: Number(qs('#be-sort').value || 100),
+      }).eq('id', b.id);
+      if (error) return toast(error.message, 'error');
+      closeModal();
+      await adminLog('编辑板块', '#' + b.slug + ' → ' + name);
+      toast('板块已保存', 'ok');
       renderTab();
     });
   }

@@ -81,7 +81,7 @@ boot('', async (ctx) => {
       page += 1;
       done = fresh.length < CONFIG.PAGE_SIZE || (count != null && posts.length >= count);
       postsEl.innerHTML = posts.length
-        ? posts.map((p) => postCardHtml(p, ctx)).join('')
+        ? posts.map((p, i) => postCardHtml(p, ctx, i)).join('')
         : emptyHtml(self ? '你还没有发过帖子' : 'TA 还没有发过帖子', self ? '去广场写第一帖吧' : '');
       moreEl.innerHTML = posts.length && !done
         ? '<div class="more-wrap"><button class="btn btn-ghost" id="more-btn" type="button">加载更多</button></div>'

@@ -7,10 +7,13 @@
 英华同学自己的校园论坛：广场、匿名表白墙、论坛板块、投票帖、图片、评论点赞、私信、管理后台。
 前端是零构建的原生 HTML/CSS/JS 静态多页，后端用 Supabase（Auth + Postgres + Storage + RLS），托管在 Cloudflare Pages（含 2 个 Pages Functions 处理免邮箱注册和审批）。
 
-界面自带两套主题，顶栏月亮/太阳按钮切换（也可用 `?theme=paper` / `?theme=glass` 预览）：
+界面自带三套主题，顶栏主题按钮循环切换（也可用 `?theme=snow` / `?theme=paper` / `?theme=glass` 预览）：
 
-- **paper**：校园纸张暖色风（默认）——米白底、墨绿、朱红印章
+- **snow**：云端雪林壁纸风（默认）——壁纸铺满背景 + 毛玻璃卡片 + 飘落花瓣/雪点粒子（`assets/img/wallpaper.jpg`）
+- **paper**：英华纸张风——校徽酒红 `#7c2c34` + 校门绿 `#0e6c4d` + 米白纸张，宋体标题
 - **glass**：深色玻璃风——参考 eigate.pages.dev，深底 + 蓝→薄荷渐变
+
+校徽 `assets/img/crest.png`（顶栏、hero、登录页、页脚）与全称 logo `assets/img/logo.png`（关于页）来自学校 logo 素材；favicon/PWA 图标由校徽生成。
 
 ## 功能
 
@@ -24,7 +27,7 @@
 | 私信 `/messages.html` | 会话列表、未读数、4 秒轮询新消息、Enter 发送 |
 | 用户 `/user.html?username=` | 资料、帖子、编辑头像/昵称/简介、发私信 |
 | 登录/注册 | 邮箱+密码（Supabase Auth）；免邮箱申请（`/api/apply`，管理员审批） |
-| 管理后台 `/admin.html` | 概览、举报处理、帖子管理、免邮箱申请审批、用户封禁/角色、敏感词、板块 |
+| 管理后台 `/admin.html` | 概览、举报、帖子、评论、免邮箱申请、用户、敏感词、板块、站点设置、操作记录（详见下文） |
 
 ## 目录
 
@@ -32,17 +35,22 @@
 public/                 静态站点（CF Pages 输出目录）
   index.html confession.html forum.html board.html post.html compose.html
   messages.html user.html login.html register.html admin.html about.html 404.html
-  assets/css/style.css      两套主题 + 全部组件样式
-  assets/js/config.js       ← 拿到 Supabase key 后改这里
+  assets/css/style.css      三套主题 + 全部组件样式 + 动效层
+  assets/js/config.js       ← Supabase URL / anon key / 默认主题
   assets/js/core.js         客户端、登录态、顶栏、主题、弹层、上传、举报、卡片
   assets/js/feed.js         列表通用逻辑（筛选/排序/搜索/翻页）
-  assets/js/{home,confession,forum,board,post,compose,messages,user,auth,admin,static}.js
+  assets/js/fx.js           花瓣/雪点粒子画布（跟随主题变色，尊重减少动效）
+  assets/js/{home,confession,forum,board,post,compose,messages,user,auth,admin,static,theme-init}.js
+  assets/img/               crest.png 校徽、logo.png 全称 logo、wallpaper.jpg 壁纸、图标
   assets/vendor/supabase.js supabase-js v2 UMD（本地自带，不依赖外网 CDN）
-  _headers manifest.webmanifest robots.txt assets/img/favicon.svg
+  _headers manifest.webmanifest robots.txt
 functions/api/apply.js    免邮箱注册申请（校验 + 限流 + service_role 建号，待审核）
 functions/api/review.js   管理员审批（通过 / 拒绝并删除）
 supabase/schema.sql       全部表、视图、触发器、RPC、RLS、Storage 策略、种子数据
+supabase/migrations/      增量迁移（20261226_admin_ext.sql：站点设置 + 操作记录 + 扩展统计）
+supabase/tests/           PGlite schema 行为测试 + 静态站自检脚本
 scripts/apply-schema.mjs  用 Management API 执行 schema.sql
+scripts/live-smoke.mjs    线上端到端回归（29 项）
 scripts/deploy.sh         一键部署到 CF Pages
 wrangler.toml             Pages 项目配置
 ```
@@ -59,6 +67,7 @@ wrangler.toml             Pages 项目配置
    - 建议关闭 **Confirm email**，这样邮箱注册后可以直接登录（脚本会自动尝试关闭）；
    - 最小密码长度 6 位即可。
 4. 其它不用配：`media` Storage 桶和策略由 schema.sql 自动创建。
+5. 已有项目补迁移：`supabase/migrations/20261226_admin_ext.sql`（站点设置 + 操作记录 + 扩展统计）；完整 `schema.sql` 已包含，线上库也已执行。
 
 ### 2. 填前端配置
 
@@ -101,9 +110,23 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 ### 5. 第一次使用
 
 1. 用**邮箱**在 `/register.html` 注册第一个账号 → 数据库触发器自动把它设为 **admin**。
-2. 进 `/admin.html`：审批免邮箱申请、加敏感词、管板块和用户。
+2. 进 `/admin.html`：概览、举报、帖子、评论、免邮箱申请、用户、敏感词、板块、站点设置、操作记录都能管（见下文「管理后台」）。
 3. 普通同学：有邮箱走「邮箱注册」；没邮箱在注册页切到「免邮箱申请」，填 用户名/密码/昵称/申请理由 → 管理员在后台「免邮箱申请」里通过或拒绝。
 4. 免邮箱账号的登录方式：登录框填**用户名** + 密码（前端映射成 `用户名@noemail.yinghua.local` 走 Supabase Auth）；待审核账号可以登录，但发帖/评论/私信会被 RLS 拦住，页面顶部会显示「等待审核」。
+
+## 管理后台（`/admin.html`）
+
+- **概览**：用户、已发布帖子/评论、待处理举报、待审核申请、私信、已移除帖子/评论、封禁中用户、敏感词数量
+- **举报**：按帖子 / 评论 / 用户 / 私信显示被举报内容，可删除目标、标记已处理、忽略
+- **帖子**：搜索、移除 / 恢复、置顶 / 取消置顶、查看（含已移除的）
+- **评论**：搜索、删除 / 恢复、跳转原帖
+- **免邮箱申请**：通过（放行登录发帖）/ 拒绝并删除账号
+- **用户**（仅 admin）：搜索、封禁（1 天 / 7 天 / 30 天 / 永久 + 原因）、解封、改角色（普通用户 / 版主 / 管理员）
+- **敏感词**（仅 admin）：增删，触发器自动拦截帖子标题+正文、评论、私信
+- **板块**（仅 admin）：新增、编辑（名称 / 描述 / 图标字 / 排序）、启用 / 停用
+- **站点设置**（仅 admin）：首页广场副标题、小站公告（首页右侧卡片实时读取 `site_settings`）
+- **操作记录**（仅 admin）：最近 150 条管理动作审计（删除、封禁、改角色、审批、改设置等都有记录，存 `admin_logs`）
+- 版主（mod）可见：概览、举报、帖子、评论、免邮箱申请
 
 ## 权限与安全（都在 `supabase/schema.sql`）
 
@@ -115,13 +138,16 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - 未来需要动 schema 时直接重跑 `supabase/schema.sql`（幂等，不会清数据）。
 
 本地验证：
-- `supabase/tests/schema.test.mjs`：用 PGlite（WASM 版 Postgres）跑完整 schema + 20 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
-- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 29 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/免邮箱申请与审批），结束时自动删除 `smk*` 测试账号。用法：`set -a; source .dev.vars; set +a; npm run smoke`（会临时占用「第一个用户即管理员」，请在没有真实用户时跑）。
+- `supabase/tests/schema.test.mjs`：PGlite（WASM 版 Postgres）跑完整 schema + 21 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
+- `supabase/tests/validate-site.py`：静态自检（HTML 资源引用、JS 导入导出、页面 id、CSS 花括号）；
+- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 29 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/免邮箱申请与审批），结束时自动删除 `smk*` 测试账号；站点已有真实管理员时会用 service_role 临时把测试账号提权（随测试账号一起删）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
 
 ## 常见问题
 
 - **注册后登录提示邮箱没验证**：Supabase 关了 Confirm email 就不会出现；如果开着，点确认邮件里的链接。
 - **免邮箱申请提交报 500 / 「服务端未配置」**：Pages 项目还没设 `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` secret，或本地没建 `.dev.vars`。
 - **管理员审批报 401/403**：登录态过期，重新登录；或调用者不是 admin（只有 admin 能审批，版主不行）。
-- **想换站名/默认主题**：改 `public/assets/js/config.js` 里的 `SITE_NAME`、`DEFAULT_THEME`，以及各 HTML 的 `<title>`。
-- **样式**：全部在 `public/assets/css/style.css`，颜色圆角阴影都是 CSS 变量，`[data-theme="glass"]` 一节就是整套深色皮肤。
+- **想换站名/默认主题**：改 `public/assets/js/config.js` 里的 `SITE_NAME`、`DEFAULT_THEME`（`snow` / `paper` / `glass`），以及各 HTML 的 `<title>`。
+- **主题**：顶栏主题按钮循环切换 snow（默认壁纸）/ paper（英华纸张）/ glass（深色玻璃）；链接后加 `?theme=paper` 之类可强制预览并记住。
+- **样式**：全部在 `public/assets/css/style.css`，三套主题各一节 token（`[data-theme="snow|paper|glass"]`），末尾「v2 视觉升级」一节是校徽 / hero / 动效 / 骨架屏。
+- **动画**：`assets/js/fx.js`（飘落花瓣和雪点，切主题自动换配色，减少动效偏好下自动关闭）；CSS 里有卡片错峰进场、hover 抬升、按钮扫光、点赞心形弹跳、投票进度动画、骨架屏等。

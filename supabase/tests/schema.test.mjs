@@ -426,6 +426,28 @@ async function main() {
     assert(seen.length >= 1, 'public read failed');
   });
 
+  await run('admin ext: site_settings public read / admin-only write; admin_logs staff-only', async () => {
+    const s = await tx('anon', null, async () => q(`select key, value from public.site_settings order by key`));
+    assert(s.some((r) => r.key === 'announcement' && typeof r.value === 'string'), 'settings seed missing');
+    await expectError('authenticated', users.bob, async () => {
+      await q(`insert into public.site_settings (key, value) values ('hack', to_jsonb('x'::text))`);
+    }, /row-level security/i);
+    await tx('authenticated', users.admin, async () => {
+      await q(`insert into public.site_settings (key, value, updated_by) values ('home_tagline', to_jsonb('测试副标题'::text), $1)
+               on conflict (key) do update set value = excluded.value`, [users.admin]);
+      await q(`insert into public.admin_logs (actor_id, action, detail) values ($1, '测试操作', '详情')`, [users.admin]);
+    });
+    const seenByUser = await tx('authenticated', users.bob, async () => q(`select id from public.admin_logs`));
+    assertEq(seenByUser.length, 0);
+    const seenByStaff = await tx('authenticated', users.admin, async () => q(`select action from public.admin_logs where action = '测试操作'`));
+    assertEq(seenByStaff.length, 1);
+    await expectError('authenticated', users.bob, async () => {
+      await q(`insert into public.admin_logs (actor_id, action) values ($1, '越权')`, [users.bob]);
+    }, /row-level security/i);
+    const st = await tx('authenticated', users.admin, async () => (await q(`select public.admin_stats() as s`))[0].s);
+    assert(typeof st.removed_posts === 'number' && typeof st.sensitive_words === 'number', 'extended admin_stats fields missing');
+  });
+
   console.log(results.join('\n'));
   console.log(`\n${results.length - failures} passed, ${failures} failed`);
   if (failures) process.exitCode = 1;

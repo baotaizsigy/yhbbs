@@ -55,7 +55,7 @@ export function createFeed({ feedEl, moreEl, ctx, filters = {}, orderPinned = fa
       state.done = fresh.length < CONFIG.PAGE_SIZE || (count != null && state.posts.length >= count);
 
       feedEl.innerHTML = state.posts.length
-        ? state.posts.map((p) => postCardHtml(p, ctx)).join('')
+        ? state.posts.map((p, i) => postCardHtml(p, ctx, i)).join('')
         : emptyHtml(emptyTitle, state.query ? '换个关键词试试' : emptySub);
 
       if (state.posts.length && !state.done) {

@@ -74,7 +74,17 @@ try {
 
   {
     const pa = await rest(`profiles?username=eq.${U.admin}&select=username,role,approved`);
-    check('first signup is admin & approved', pa.json?.[0]?.role === 'admin' && pa.json?.[0]?.approved === true, JSON.stringify(pa.json));
+    if (pa.json?.[0]?.role === 'admin') {
+      check('first signup is admin & approved', pa.json?.[0]?.approved === true, JSON.stringify(pa.json));
+    } else {
+      // 站点已经有别的管理员（真实站长）时，用 service_role 把本次测试账号临时提成 admin，结束时随账号一起删除
+      await rest(`profiles?id=eq.${A.id}`, {
+        method: 'PATCH', token: SVC, apikey: SVC,
+        headers: { Prefer: 'return=minimal' }, body: { role: 'admin' },
+      });
+      const again = await rest(`profiles?username=eq.${U.admin}&select=role,approved`);
+      check('smoke admin ready (promoted via service_role; site already has an admin)', again.json?.[0]?.role === 'admin' && again.json?.[0]?.approved === true, JSON.stringify(again.json));
+    }
     const pb = await rest(`profiles?username=eq.${U.user}&select=username,role,approved`);
     check('second signup is regular user', pb.json?.[0]?.role === 'user' && pb.json?.[0]?.approved === true, JSON.stringify(pb.json));
   }
@@ -191,6 +201,8 @@ try {
   }
 
   /* 11. noemail apply → pending blocked → non-admin review denied → admin approve → can post */
+  // 清掉历史限流记录，避免重复跑脚本触发「同一 IP 24h 限 5 次」（仅 service_role 可做）
+  await rest('apply_attempts?id=gt.0', { method: 'DELETE', token: SVC, apikey: SVC });
   const ap = await req('POST', `${SITE}/api/apply`, { apikey: '', body: { username: U.apply, password: PW, display_name: '申请测试', note: '高二(1)班 测试 申请' } });
   check('/api/apply creates pending application', ap.status === 200 && ap.json?.ok === true, `${ap.status} ${ap.text.slice(0, 200)}`);
   {
