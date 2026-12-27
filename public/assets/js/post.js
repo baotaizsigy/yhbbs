@@ -10,6 +10,21 @@ boot('home', async (ctx) => {
   const root = qs('#post-root');
   const commentsSection = qs('#comments-section');
   const noticeEl = qs('#post-notice');
+
+  // 返回按钮：站内跳转来的就退回上一页，直接打开（无来源）就回广场
+  // （原来用 javascript: 链接，被 CSP 拦掉了，所以点了没反应）
+  const backBtn = qs('#post-back-btn');
+  if (backBtn) {
+    backBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      let sameOriginRef = false;
+      try {
+        sameOriginRef = !!document.referrer && new URL(document.referrer).origin === location.origin;
+      } catch { /* ignore */ }
+      if (sameOriginRef && history.length > 1) history.back();
+      else location.href = '/';
+    });
+  }
   if (!id) {
     root.innerHTML = emptyHtml('帖子不存在', '回广场看看别的吧');
     commentsSection.hidden = true;
