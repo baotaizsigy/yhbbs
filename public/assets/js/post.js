@@ -100,9 +100,10 @@ boot('home', async (ctx) => {
     const displayName = p.is_anonymous ? anonAlias(p.id) : (p.author_name || '用户');
     const profileHref = !p.is_anonymous && p.author_username
       ? `/user.html?username=${encodeURIComponent(p.author_username)}` : '';
-    const roleBadge = p.author_role === 'admin'
-      ? '<span class="badge badge-accent">管理员</span>'
-      : p.author_role === 'mod' ? '<span class="badge badge-accent">版主</span>' : '';
+    const roleBadge = p.is_anonymous ? ''
+      : (p.author_role === 'admin'
+        ? '<span class="badge badge-accent">管理员</span>'
+        : p.author_role === 'mod' ? '<span class="badge badge-accent">版主</span>' : '');
     const boardLink = p.board_kind === 'confession'
       ? '/confession.html'
       : `/board.html?slug=${encodeURIComponent(p.board_slug)}`;
@@ -112,9 +113,10 @@ boot('home', async (ctx) => {
       : '';
     const realAuthor = staff && p.is_anonymous && p.author_username
       ? `<span class="badge badge-warn">真实作者 @${esc(p.author_username)}</span>` : '';
+    const detailAvatarObj = p.is_anonymous ? { display_name: displayName } : { display_name: displayName, avatar_url: p.author_avatar };
     const authorAvatar = profileHref
-      ? `<a href="${profileHref}" aria-hidden="true" tabindex="-1">${avatarHtml({ display_name: displayName, avatar_url: p.author_avatar }, 40)}</a>`
-      : avatarHtml({ display_name: displayName, avatar_url: p.author_avatar }, 40);
+      ? `<a href="${profileHref}" aria-hidden="true" tabindex="-1">${avatarHtml(detailAvatarObj, 40)}</a>`
+      : avatarHtml(detailAvatarObj, 40);
     const authorNameHtml = profileHref
       ? `<a class="post-author" href="${profileHref}">${esc(displayName)}</a>`
       : `<span class="post-author">${esc(displayName)}</span>`;
@@ -126,7 +128,7 @@ boot('home', async (ctx) => {
         <div class="post-head">
           ${authorAvatar}
           <div class="post-meta">
-            ${authorNameHtml}${p.author_is_owner ? ownerBadge() : ''}${roleBadge}${realAuthor}${pendingBadge}
+            ${authorNameHtml}${!p.is_anonymous && p.author_is_owner ? ownerBadge() : ''}${roleBadge}${realAuthor}${pendingBadge}
             <a class="badge" href="${boardLink}">${esc(p.board_name)}</a>
             <time datetime="${esc(p.created_at)}" title="${esc(fmtDateTime(p.created_at))}">${esc(fmtTime(p.created_at))}</time>
           </div>
@@ -192,12 +194,17 @@ boot('home', async (ctx) => {
 
   /* ---------- 评论 ---------- */
   function commentHtml(c) {
-    const displayName = c.is_anonymous ? anonAlias(c.id) : (c.author_name || '用户');
-    const href = !c.is_anonymous && c.author_username
+    const isAnonC = !!c.is_anonymous;
+    const displayName = isAnonC ? anonAlias(c.id) : (c.author_name || '用户');
+    const href = !isAnonC && c.author_username
       ? `/user.html?username=${encodeURIComponent(c.author_username)}` : '';
-    const roleBadge = c.author_role === 'admin'
+    const roleBadge = isAnonC ? '' : (c.author_role === 'admin'
       ? ' <span class="badge badge-accent">管理员</span>'
-      : c.author_role === 'mod' ? ' <span class="badge badge-accent">版主</span>' : '';
+      : c.author_role === 'mod' ? ' <span class="badge badge-accent">版主</span>' : '');
+    const ownerTagC = !isAnonC && c.author_is_owner ? ownerBadge() : '';
+    const realAuthorTagC = isAnonC && c.author_username && isStaff(ctx)
+      ? ` <span class="badge badge-warn" title="仅管理员可见">真实作者 @${esc(c.author_username)}</span>` : '';
+    const avatarObjC = isAnonC ? { display_name: displayName } : { display_name: displayName, avatar_url: c.author_avatar };
     const parent = c.reply_to_id ? comments.find((x) => x.id === c.reply_to_id) : null;
     const parentName = parent
       ? (parent.is_anonymous ? anonAlias(parent.id) : (parent.author_name || '用户')) : '';
@@ -208,10 +215,10 @@ boot('home', async (ctx) => {
 
     return `<div class="comment" data-comment-id="${esc(c.id)}">
       ${href
-        ? `<a href="${href}" aria-hidden="true" tabindex="-1">${avatarHtml({ display_name: displayName, avatar_url: c.author_avatar }, 32)}</a>`
-        : avatarHtml({ display_name: displayName, avatar_url: c.author_avatar }, 32)}
+        ? `<a href="${href}" aria-hidden="true" tabindex="-1">${avatarHtml(avatarObjC, 32)}</a>`
+        : avatarHtml(avatarObjC, 32)}
       <div class="comment-body">
-        <div class="comment-head">${nameHtml}${c.author_is_owner ? ownerBadge() : ''}${roleBadge}<time datetime="${esc(c.created_at)}" title="${esc(fmtDateTime(c.created_at))}">${esc(fmtTime(c.created_at))}</time></div>
+        <div class="comment-head">${nameHtml}${ownerTagC}${roleBadge}${realAuthorTagC}<time datetime="${esc(c.created_at)}" title="${esc(fmtDateTime(c.created_at))}">${esc(fmtTime(c.created_at))}</time></div>
         ${parent ? `<div class="comment-reply-quote">回复 ${esc(parentName)}：${esc(String(parent.content || '').slice(0, 120))}</div>` : ''}
         <div class="comment-content">${esc(c.content)}</div>
         <div class="comment-actions">

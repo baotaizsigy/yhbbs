@@ -156,7 +156,7 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 ## 权限与安全（都在 `supabase/schema.sql`）
 
 - 所有表开启 RLS；anon 只能读公开视图和公开数据；写操作要求登录 + 已审核 + 未封禁。
-- 匿名帖/匿名评论通过 `post_feed` / `comment_feed` 视图脱敏：对普通同学 `author_id/author_username` 为 null，只给随机代号；作者本人和 staff 可看到真实身份。
+- 匿名帖/匿名评论通过 `post_feed` / `comment_feed` 视图脱敏：对普通同学 `author_id/author_username` 为 null，只给随机代号；作者本人和 staff 可看到真实身份。界面层匿名帖/匿名评论对所有人（含站长/管理员/作者）都只显示匿名代号 + 默认「匿」头像，不显示真实头像、管理员/站长徽章；staff 额外看到一枚「真实作者 @xxx」小提示用于管理。
 - 触发器防越权：普通用户改 `profiles` 时无法改 `role / approved / banned_until / username`；改帖子时无法改 `like_count / comment_count / status（只能自己删，不能自己恢复）/ is_pinned`；点赞/评论计数由 `SECURITY DEFINER` 触发器维护，并防止被直接伪造。
 - 敏感词触发器拦截帖子（标题+正文）、评论、私信；管理员在后台增删。
 - 私信 RLS：只有收发双方 + staff 能读；接收方只能写 `read_at`；投票明细同理，聚合走 `get_poll` RPC。

@@ -845,13 +845,19 @@ export function ownerBadge() {
 
 export function postCardHtml(p, ctx, index = 0) {
   const delay = Math.min(index || 0, 9) * 45;
-  const displayName = p.is_anonymous ? anonAlias(p.id) : (p.author_name || '用户');
-  const profileHref = !p.is_anonymous && p.author_username
+  const isAnon = !!p.is_anonymous;
+  const displayName = isAnon ? anonAlias(p.id) : (p.author_name || '用户');
+  const profileHref = !isAnon && p.author_username
     ? `/user.html?username=${encodeURIComponent(p.author_username)}`
     : '';
-  const roleBadge = p.author_role === 'admin'
+  // 匿名帖不显示真实头像 / 管理员 / 站长徽章；staff 仅额外看到一条「真实作者」提示便于管理
+  const roleBadge = isAnon ? '' : (p.author_role === 'admin'
     ? '<span class="badge badge-accent">管理员</span>'
-    : p.author_role === 'mod' ? '<span class="badge badge-accent">版主</span>' : '';
+    : p.author_role === 'mod' ? '<span class="badge badge-accent">版主</span>' : '');
+  const ownerTag = !isAnon && p.author_is_owner ? ownerBadge() : '';
+  const realAuthorTag = isAnon && p.author_username && isStaff(ctx)
+    ? `<span class="badge badge-warn" title="仅管理员可见">真实作者 @${esc(p.author_username)}</span>` : '';
+  const avatarObj = isAnon ? { display_name: displayName } : { display_name: displayName, avatar_url: p.author_avatar };
   const boardBadge = p.board_kind === 'confession' ? '' : `<span class="badge">${esc(p.board_name || '')}</span>`;
   const pinned = p.is_pinned ? '<span class="badge badge-warm">置顶</span>' : '';
   const own = ctx?.user && p.author_id && p.author_id === ctx.user.id;
@@ -864,15 +870,15 @@ export function postCardHtml(p, ctx, index = 0) {
     ? `<a class="post-author" href="${profileHref}">${esc(displayName)}</a>`
     : `<span class="post-author">${esc(displayName)}</span>`;
   const authorAvatar = profileHref
-    ? `<a href="${profileHref}" aria-hidden="true" tabindex="-1">${avatarHtml({ display_name: displayName, avatar_url: p.author_avatar }, 34)}</a>`
-    : avatarHtml({ display_name: displayName, avatar_url: p.author_avatar }, 34);
+    ? `<a href="${profileHref}" aria-hidden="true" tabindex="-1">${avatarHtml(avatarObj, 34)}</a>`
+    : avatarHtml(avatarObj, 34);
 
   return `
   <article class="post-card" data-post-id="${esc(p.id)}" style="--d:${delay}ms">
     <div class="post-head">
       ${authorAvatar}
       <div class="post-meta">
-        ${authorInner}${p.author_is_owner ? ownerBadge() : ''}${roleBadge}${boardBadge}${pinned}
+        ${authorInner}${ownerTag}${roleBadge}${realAuthorTag}${boardBadge}${pinned}
         <time datetime="${esc(p.created_at)}" title="${esc(fmtDateTime(p.created_at))}">${esc(fmtTime(p.created_at))}</time>
       </div>
     </div>
