@@ -468,6 +468,7 @@ export async function boot(active, onReady) {
   const ctx = await getAuth();
   renderHeader(active, ctx);
   renderFooter();
+  maybeShowNotice();
   if (onReady) {
     try {
       await onReady(ctx);
@@ -494,6 +495,84 @@ export function renderFooter() {
       <a href="/confession.html">表白墙</a>
       <a href="/register.html">注册</a>
     </div>`;
+}
+
+
+/* ---------------- 开屏公告弹窗（每个浏览器会话一次，读满倒计时才能关） ---------------- */
+let _noticeChecked = false;
+function showNoticeModal(cfg) {
+  const wait = Math.max(0, Math.min(120, Math.round(Number(cfg.wait_seconds) || 0)));
+  const overlay = document.createElement('div');
+  overlay.className = 'notice-overlay';
+  overlay.id = 'notice-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'notice-title');
+  overlay.innerHTML = `
+    <div class="notice-card">
+      <div class="notice-badge">${icon('alert', 14)}<span>站内公告</span></div>
+      <h2 class="notice-title" id="notice-title">${esc(cfg.title || '公告')}</h2>
+      ${cfg.image_url ? `<div class="notice-img"><img src="${esc(cfg.image_url)}" alt=""></div>` : ''}
+      ${cfg.content ? `<div class="notice-content">${esc(cfg.content)}</div>` : ''}
+      <div class="notice-foot">
+        <div class="notice-track"><span class="notice-bar" id="notice-bar"></span></div>
+        <button class="btn btn-primary notice-ok" id="notice-ok" type="button" ${wait > 0 ? 'disabled' : ''}>
+          ${wait > 0 ? `请阅读公告（<b id="notice-sec">${wait}</b> 秒）` : '我已阅读'}
+        </button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  document.body.style.overflow = 'hidden';
+
+  const btn = overlay.querySelector('#notice-ok');
+  const bar = overlay.querySelector('#notice-bar');
+  let timer = 0;
+  if (wait > 0) {
+    if (bar) {
+      bar.style.transition = `width ${wait}s linear`;
+      requestAnimationFrame(() => { bar.style.width = '100%'; });
+    }
+    let left = wait;
+    timer = setInterval(() => {
+      left -= 1;
+      const sec = overlay.querySelector('#notice-sec');
+      if (sec) sec.textContent = String(Math.max(0, left));
+      if (left <= 0) {
+        clearInterval(timer);
+        if (btn) { btn.disabled = false; btn.textContent = '我已阅读'; }
+      }
+    }, 1000);
+  } else if (btn) {
+    btn.disabled = false;
+  }
+
+  const close = () => {
+    clearInterval(timer);
+    try { sessionStorage.setItem('yh-notice-seen', '1'); } catch { /* ignore */ }
+    overlay.classList.add('is-leaving');
+    setTimeout(() => {
+      overlay.remove();
+      document.body.style.overflow = '';
+    }, 240);
+  };
+  if (btn) btn.addEventListener('click', () => { if (!btn.disabled) close(); });
+}
+
+export async function maybeShowNotice() {
+  if (_noticeChecked) return;
+  _noticeChecked = true;
+  try {
+    if (sessionStorage.getItem('yh-notice-seen') === '1') return;
+  } catch { /* ignore */ }
+  try {
+    const { data } = await sb.from('site_settings').select('key,value').eq('key', 'notice').maybeSingle();
+    if (!data) return;
+    let cfg = data.value;
+    if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg); } catch { return; } }
+    if (!cfg || typeof cfg !== 'object' || !cfg.enabled) return;
+    if (!String(cfg.title || '').trim() && !String(cfg.content || '').trim() && !cfg.image_url) return;
+    showNoticeModal(cfg);
+  } catch { /* 公告读取失败不影响页面 */ }
 }
 
 /* ---------------- 加载 / 空态 ---------------- */

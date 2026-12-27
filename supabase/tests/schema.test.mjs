@@ -435,10 +435,9 @@ async function main() {
     assert(s.some((r) => r.key === 'announcement' && typeof r.value === 'string'), 'settings seed missing');
     await expectError('authenticated', users.bob, async () => {
       await q(`insert into public.site_settings (key, value) values ('hack', to_jsonb('x'::text))`);
-    }, /row-level security/i);
+    }, /permission denied|row-level security/i);
     await tx('authenticated', users.admin, async () => {
-      await q(`insert into public.site_settings (key, value, updated_by) values ('home_tagline', to_jsonb('测试副标题'::text), $1)
-               on conflict (key) do update set value = excluded.value`, [users.admin]);
+      await q(`select public.admin_save_settings($1::jsonb)`, [JSON.stringify([{ key: 'home_tagline', value: '测试副标题' }])]);
       await q(`insert into public.admin_logs (actor_id, action, detail) values ($1, '测试操作', '详情')`, [users.admin]);
     });
     const seenByUser = await tx('authenticated', users.bob, async () => q(`select id from public.admin_logs`));
@@ -528,6 +527,18 @@ async function main() {
     await tx('authenticated', users.admin, async () => {
       await q(`update public.profiles set banned_until = null, ban_reason = null where id = $1`, [users.bob]);
     });
+
+    await expectError('authenticated', users.bob, async () => {
+      await q(`select public.admin_save_settings($1::jsonb)`, [JSON.stringify([{ key: 'home_tagline', value: 'x' }])]);
+    }, /无权限/);
+    await tx('authenticated', users.admin, async () => {
+      await q(`select public.admin_save_settings($1::jsonb)`, [JSON.stringify([{ key: 'home_tagline', value: '管理员改的' }])]);
+    });
+    const saved = await tx('anon', null, async () => q(`select value from public.site_settings where key = 'home_tagline'`));
+    assertEq(saved[0].value, '管理员改的');
+    await expectError('authenticated', users.bob, async () => {
+      await q(`insert into public.site_settings (key, value) values ('hack2', to_jsonb('x'::text))`);
+    }, /permission denied|row-level security/i);
 
     await expectError('anon', null, async () => q(`select word from public.sensitive_words limit 1`), /permission denied/i);
     await expectError('anon', null, async () => q(`select updated_by from public.site_settings limit 1`), /permission denied/i);

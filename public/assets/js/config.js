@@ -16,7 +16,7 @@ export const CONFIG = {
   DEFAULT_THEME: 'snow',
 
   DEFAULT_BOARD: 'campus-life',
-  MAX_IMAGE_MB: 8,
-  MAX_IMAGES: 9,
+  MAX_IMAGE_MB: 25,
+  MAX_IMAGES: 1,
   PAGE_SIZE: 10,
 };

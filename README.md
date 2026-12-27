@@ -25,11 +25,12 @@
 
 | 模块 | 说明 |
 | --- | --- |
+| 开屏公告 | 每个浏览器会话首次打开网站弹出，倒计时读满（默认 3 秒）才能关闭；标题、内容、等待秒数、配图、启停都在后台「站点设置」改 |
 | 广场 `/` | 最新/热门、搜索、点赞、举报 |
 | 表白墙 `/confession.html` | 匿名发帖，每条帖子生成随机代号；员工后台可见真实作者 |
 | 论坛 `/forum.html` `/board.html?slug=` | 板块：华友杂谈（第一）、校园生活、情投一华、学习交流、社团活动、失物招领、意见建议（原「二手闲置」已下线） |
 | 帖子 `/post.html?id=` | 正文、图片灯箱、投票（可改票）、评论/回复/点赞、作者编辑删除、版主移除/恢复/置顶 |
-| 发帖 `/compose.html` | 标题、正文、最多 9 张图（浏览器端自动压缩）、匿名开关、投票（2–10 选项） |
+| 发帖 `/compose.html` | 标题、正文、最多 1 张图（单张 ≤25MB，浏览器端自动压缩成 webp）、匿名开关、投票（2–10 选项） |
 | 私信 `/messages.html` | 会话列表、未读数、4 秒轮询新消息、Enter 发送 |
 | 用户 `/user.html?username=` | 资料、帖子、编辑头像/昵称/简介、发私信 |
 | 登录/注册 | 邮箱+密码（Supabase Auth）；注册/登录都要填**班级+学号**并过 **Cloudflare Turnstile 人机验证**；免邮箱申请（`/api/apply`）；邮箱/用户名/昵称均不可重复 |
@@ -55,7 +56,7 @@ functions/api/review.js   管理员审批（通过 / 拒绝并删除）
 functions/api/verify-turnstile.js  后台入口 / 通用 Turnstile 服务端校验
 functions/api/auth-rate.js        登录/注册 IP 限流（每 IP 15 分钟 3 次，登录+注册合并计数）
 supabase/schema.sql       全部表、视图、触发器、RPC、RLS、Storage 策略、种子数据
-supabase/migrations/      增量迁移（20261226_admin_ext.sql、20261227_guard_profile.sql、20261228_rate_boards_owner.sql、20261229_hardening.sql）
+supabase/migrations/      增量迁移（20261226_admin_ext.sql、20261227_guard_profile.sql、20261228_rate_boards_owner.sql、20261229_hardening.sql、20261230_notice.sql、20261231_settings_rpc.sql）
 supabase/tests/           PGlite schema 行为测试 + 静态站自检脚本
 scripts/apply-schema.mjs  用 Management API 执行 schema.sql
 scripts/live-smoke.mjs    线上端到端回归（29 项）
@@ -148,7 +149,7 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 - **用户**（仅 admin）：搜索、封禁（1 天 / 7 天 / 30 天 / 永久 + 原因）、解封、改角色（普通用户 / 版主 / 管理员）
 - **敏感词**（仅 admin）：增删，触发器自动拦截帖子标题+正文、评论、私信
 - **板块**（仅 admin）：新增、编辑（名称 / 描述 / 图标字 / 排序）、启用 / 停用
-- **站点设置**（仅 admin）：首页广场副标题、小站公告（首页右侧卡片实时读取 `site_settings`）
+- **站点设置**（仅 admin）：首页广场副标题、小站公告（首页右侧卡片实时读取 `site_settings`）、开屏公告弹窗（启停 / 标题 / 内容 / 等待秒数 0–120 / 配图上传）；写入走 `admin_save_settings` RPC（仅管理员可调）
 - **操作记录**（仅 admin）：最近 150 条管理动作审计（删除、封禁、改角色、审批、改设置等都有记录，存 `admin_logs`）
 - 后台仅管理员（`role = admin`）可进入；版主（mod）在数据层仍可处理实习内容，但 `/admin` 页面会跳回广场
 
@@ -164,7 +165,7 @@ npx wrangler@4.60.0 pages secret put SUPABASE_ANON_KEY --project-name yhbbs
 本地验证：
 - `supabase/tests/schema.test.mjs`：PGlite（WASM 版 Postgres）跑完整 schema + 24 项 RLS/触发器行为测试（`npm i && npm run test:schema`）；
 - `supabase/tests/validate-site.py`：静态自检（HTML 资源引用、JS 导入导出、页面 id、CSS 花括号）；
-- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 42 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/人机验证接口/免邮箱申请与审批/班级学号/IP 限流 3 次后 429/资料列白名单/admin_profiles 权限/anon 表面收缩），结束时自动删除 `smk*` 测试账号；需要 `.dev.vars` 里有 `SB_PAT`、`SB_REF`（脚本临时关闭/恢复 Supabase Auth 人机验证）和 `TURNSTILE_BYPASS_TOKEN`（Pages 端旁路）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
+- `scripts/live-smoke.mjs`：对真实 Supabase + CF Pages 跑 44 项端到端检查（注册/匿名/投票/评论/点赞/敏感词/私信/举报/上传/人机验证接口/免邮箱申请与审批/班级学号/IP 限流 3 次后 429/资料列白名单/admin_profiles 权限/anon 表面收缩/公告配置可读/非管理员不能改站点设置），结束时自动删除 `smk*` 测试账号；需要 `.dev.vars` 里有 `SB_PAT`、`SB_REF`（脚本临时关闭/恢复 Supabase Auth 人机验证）和 `TURNSTILE_BYPASS_TOKEN`（Pages 端旁路）。用法：`set -a; source .dev.vars; set +a; npm run smoke`。
 
 ## 常见问题
 

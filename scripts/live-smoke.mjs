@@ -295,6 +295,10 @@ try {
     check('anon cannot read site_settings.updated_by', su.status === 401 || su.status === 403, `HTTP ${su.status}`);
     const sv = await rest('site_settings?select=key,value');
     check('anon can read site_settings key/value', sv.status === 200 && Array.isArray(sv.json), `HTTP ${sv.status}`);
+    const nt = await rest('site_settings?key=eq.notice&select=value');
+    check('notice popup setting readable & object', nt.status === 200 && nt.json?.[0]?.value && typeof nt.json[0].value === 'object', `${nt.status} ${nt.text.slice(0, 80)}`);
+    const ns = await rest('rpc/admin_save_settings', { method: 'POST', token: B.token, body: { p_rows: [{ key: 'home_tagline', value: 'hack' }] } });
+    check('non-admin cannot save site settings (RPC)', ns.status >= 400, `HTTP ${ns.status} ${ns.text.slice(0, 80)}`);
     const list = await req('POST', `${SB}/storage/v1/object/list/media`, { apikey: ANON, token: ANON, body: { prefix: '', limit: 10 } });
     check('anon storage list returns nothing', (list.status === 200 && Array.isArray(list.json) && list.json.length === 0) || list.status === 403, `${list.status} ${list.text.slice(0, 80)}`);
   }

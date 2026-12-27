@@ -2,7 +2,7 @@
 import {
   sb, CONFIG, boot, qs, esc, icon, toast, emptyHtml, loadingHtml,
   fmtTime, fmtDateTime, fmtDate, isAdmin, openModal, closeModal, confirmDialog,
-  renderTurnstile, resetTurnstile, countUp,
+  renderTurnstile, resetTurnstile, countUp, uploadMedia,
 } from './core.js';
 
 boot('admin', async (ctx) => {
@@ -703,9 +703,18 @@ boot('admin', async (ctx) => {
     const map = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
     const tagline = typeof map.home_tagline === 'string' ? map.home_tagline : '';
     const announcement = typeof map.announcement === 'string' ? map.announcement : '';
+    let notice = map.notice;
+    if (typeof notice === 'string') { try { notice = JSON.parse(notice); } catch { notice = {}; } }
+    if (!notice || typeof notice !== 'object') notice = {};
+    const nEnabled = notice.enabled !== false;
+    const nTitle = typeof notice.title === 'string' ? notice.title : '';
+    const nContent = typeof notice.content === 'string' ? notice.content : '';
+    const nWait = Number.isFinite(Number(notice.wait_seconds)) ? Number(notice.wait_seconds) : 3;
+    let noticeImage = typeof notice.image_url === 'string' ? notice.image_url : '';
+
     panel.innerHTML = `<h2 class="card-title">站点设置</h2>
-      <p class="small muted" style="margin-bottom:10px">保存后刷新首页生效。</p>
-      <form id="settings-form" class="modal-body" style="max-width:640px">
+      <p class="small muted" style="margin-bottom:10px">保存后刷新页面生效。</p>
+      <form id="settings-form" class="modal-body" style="max-width:680px">
         <div class="field">
           <label for="st-tagline">广场副标题</label>
           <input class="input" id="st-tagline" maxlength="60" value="${esc(tagline)}" placeholder="英华同学都在聊什么">
@@ -714,24 +723,88 @@ boot('admin', async (ctx) => {
           <label for="st-announcement">小站公告（首页右侧「小站公告」卡片）</label>
           <textarea class="textarea" id="st-announcement" rows="4" maxlength="300" style="min-height:100px">${esc(announcement)}</textarea>
         </div>
-        <div class="row">
+
+        <div class="settings-block">
+          <h3 class="card-title" style="margin:0">开屏公告弹窗</h3>
+          <label class="check"><input type="checkbox" id="st-n-enabled" ${nEnabled ? 'checked' : ''}> 启用开屏公告（每个浏览器会话首次打开网站时弹出，读满倒计时才能关闭）</label>
+          <div class="field">
+            <label for="st-n-title">公告标题</label>
+            <input class="input" id="st-n-title" maxlength="40" value="${esc(nTitle)}" placeholder="如：欢迎来到英华小论坛">
+          </div>
+          <div class="field">
+            <label for="st-n-content">公告内容（支持换行，最多 1000 字）</label>
+            <textarea class="textarea" id="st-n-content" rows="5" maxlength="1000" style="min-height:120px">${esc(nContent)}</textarea>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="st-n-wait">必须阅读秒数（0–120，0 = 不用等）</label>
+              <input class="input" id="st-n-wait" type="number" min="0" max="120" value="${Math.max(0, Math.min(120, nWait))}">
+            </div>
+            <div class="field">
+              <label>公告图片（可选）</label>
+              <div class="row" style="flex-wrap:wrap">
+                <span id="st-n-img-prev"></span>
+                <label class="btn btn-ghost btn-sm" style="cursor:pointer">上传图片<input type="file" id="st-n-img-file" accept="image/*" hidden></label>
+                <button class="btn btn-ghost btn-sm" type="button" id="st-n-img-clear">移除</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:6px">
           <button class="btn btn-primary" type="submit" id="st-save">保存设置</button>
           <span class="small muted">公告和副标题所有访客可见，请勿写敏感内容</span>
         </div>
       </form>`;
+
+    const renderNoticeImg = () => {
+      const el = qs('#st-n-img-prev');
+      if (!el) return;
+      el.innerHTML = noticeImage
+        ? `<img src="${esc(noticeImage)}" alt="" style="height:46px;max-width:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`
+        : '<span class="small muted">未设置</span>';
+    };
+    renderNoticeImg();
+
+    qs('#st-n-img-file').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const el = qs('#st-n-img-prev');
+      if (el) el.innerHTML = '<span class="spinner" style="margin:0"></span>';
+      try {
+        noticeImage = await uploadMedia(f, ctx);
+        renderNoticeImg();
+        toast('图片已上传，记得点保存', 'ok');
+      } catch (err) {
+        renderNoticeImg();
+        toast(err.message || '上传失败', 'error');
+      }
+    });
+    qs('#st-n-img-clear').addEventListener('click', () => { noticeImage = ''; renderNoticeImg(); });
+
     qs('#settings-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = qs('#st-save');
       btn.disabled = true;
       const now = new Date().toISOString();
+      const waitSec = Math.max(0, Math.min(120, Math.round(Number(qs('#st-n-wait').value) || 0)));
+      const noticeObj = {
+        enabled: qs('#st-n-enabled').checked,
+        title: qs('#st-n-title').value.trim() || '公告',
+        content: qs('#st-n-content').value.trim(),
+        wait_seconds: waitSec,
+        image_url: noticeImage || '',
+      };
       const rows = [
-        { key: 'announcement', value: qs('#st-announcement').value.trim(), updated_by: ctx.user.id, updated_at: now },
-        { key: 'home_tagline', value: qs('#st-tagline').value.trim() || '英华同学都在聊什么', updated_by: ctx.user.id, updated_at: now },
+        { key: 'announcement', value: qs('#st-announcement').value.trim() },
+        { key: 'home_tagline', value: qs('#st-tagline').value.trim() || '英华同学都在聊什么' },
+        { key: 'notice', value: noticeObj },
       ];
-      const { error: se } = await sb.from('site_settings').upsert(rows, { onConflict: 'key' });
+      // 站点设置写操作走安全函数（仅管理员可调，避免列级权限限制）
+      const { error: se } = await sb.rpc('admin_save_settings', { p_rows: rows });
       btn.disabled = false;
       if (se) return toast(se.message, 'error');
-      await adminLog('更新站点设置', '副标题「' + rows[1].value + '」');
+      await adminLog('更新站点设置', '副标题「' + rows[1].value + '」/ 公告弹窗「' + noticeObj.title + '」' + (noticeObj.enabled ? '（启用，' + waitSec + 's）' : '（关闭）'));
       toast('设置已保存', 'ok');
     });
   }
