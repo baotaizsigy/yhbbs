@@ -500,6 +500,27 @@ export function renderFooter() {
 
 /* ---------------- 开屏公告弹窗（每个浏览器会话一次，读满倒计时才能关） ---------------- */
 let _noticeChecked = false;
+// 开屏公告「一天只弹一次」：localStorage + sessionStorage + cookie 三处都记当天日期，
+// 隐私/无痕模式或某些浏览器单清某一种存储时，同一天内也不会重复弹
+function noticeDayKey() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function noticeSeenToday() {
+  const day = noticeDayKey();
+  try { if (localStorage.getItem('yh-notice-day') === day) return true; } catch { /* ignore */ }
+  try { if (sessionStorage.getItem('yh-notice-day') === day) return true; } catch { /* ignore */ }
+  try { if (document.cookie.split(';').some((c) => c.trim() === `yh-notice-day=${day}`)) return true; } catch { /* ignore */ }
+  return false;
+}
+function markNoticeSeen() {
+  const day = noticeDayKey();
+  try { localStorage.setItem('yh-notice-day', day); } catch { /* ignore */ }
+  try { sessionStorage.setItem('yh-notice-day', day); } catch { /* ignore */ }
+  try { document.cookie = `yh-notice-day=${day}; max-age=86400; path=/; SameSite=Lax`; } catch { /* ignore */ }
+}
+
 function showNoticeModal(cfg) {
   const wait = Math.max(0, Math.min(120, Math.round(Number(cfg.wait_seconds) || 0)));
   const overlay = document.createElement('div');
@@ -548,7 +569,7 @@ function showNoticeModal(cfg) {
 
   const close = () => {
     clearInterval(timer);
-    try { sessionStorage.setItem('yh-notice-seen', '1'); } catch { /* ignore */ }
+    markNoticeSeen();
     overlay.classList.add('is-leaving');
     setTimeout(() => {
       overlay.remove();
@@ -561,9 +582,7 @@ function showNoticeModal(cfg) {
 export async function maybeShowNotice() {
   if (_noticeChecked) return;
   _noticeChecked = true;
-  try {
-    if (sessionStorage.getItem('yh-notice-seen') === '1') return;
-  } catch { /* ignore */ }
+  if (noticeSeenToday()) return;
   try {
     const { data } = await sb.from('site_settings').select('key,value').eq('key', 'notice').maybeSingle();
     if (!data) return;

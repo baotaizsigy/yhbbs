@@ -726,7 +726,7 @@ boot('admin', async (ctx) => {
 
         <div class="settings-block">
           <h3 class="card-title" style="margin:0">开屏公告弹窗</h3>
-          <label class="check"><input type="checkbox" id="st-n-enabled" ${nEnabled ? 'checked' : ''}> 启用开屏公告（每个浏览器会话首次打开网站时弹出，读满倒计时才能关闭）</label>
+          <label class="check"><input type="checkbox" id="st-n-enabled" ${nEnabled ? 'checked' : ''}> 启用开屏公告（每天首次打开网站时弹出，读满倒计时才能关闭；隐私/无痕模式同一天也不会重复弹）</label>
           <div class="field">
             <label for="st-n-title">公告标题</label>
             <input class="input" id="st-n-title" maxlength="40" value="${esc(nTitle)}" placeholder="如：欢迎来到英华小论坛">
