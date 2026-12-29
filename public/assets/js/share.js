@@ -1,4 +1,6 @@
 // 分享图生成：3:4 竖屏（1080×1440）品牌卡片 + 二维码
+// v2 排版：标题与正文同一面板；作者行（头像 + 名字 + 日期，匿名用文字头像）；
+// 二维码缩小置左，右侧「扫码进入论坛」提示；不显示点赞/评论数量。
 // 配色固定为品牌暖色（米白纸 + 校徽红 + 松绿 + 金棕），不随站点主题变化
 import { sb, esc, qs, icon, toast, fmtDate, anonAlias, openModal } from './core.js';
 import { makeQR } from './qrcode.js';
@@ -84,41 +86,40 @@ function drawDivider(ctx, cx, y, width = 190) {
   ctx.restore();
 }
 
-function drawHeart(ctx, x, y, s, color) {
+/* 作者头像：圆框裁切；匿名或无图时用品牌色文字头像（取名字首字，匿名为「匿」） */
+function drawAvatar(ctx, cx, cy, r, img, fallbackChar) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s / 24, s / 24);
-  ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(12, 21);
-  ctx.bezierCurveTo(4, 15, 1, 10.5, 3, 6.8);
-  ctx.bezierCurveTo(5, 3.4, 9.4, 3, 12, 6);
-  ctx.bezierCurveTo(14.6, 3, 19, 3.4, 21, 6.8);
-  ctx.bezierCurveTo(23, 10.5, 20, 15, 12, 21);
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.shadowColor = 'rgba(60, 44, 30, .22)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = C.white;
   ctx.fill();
   ctx.restore();
-}
-
-function drawBubble(ctx, x, y, s, color) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s / 24, s / 24);
-  ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(4, 4);
-  ctx.lineTo(20, 4);
-  ctx.quadraticCurveTo(22, 4, 22, 6);
-  ctx.lineTo(22, 14);
-  ctx.quadraticCurveTo(22, 16, 20, 16);
-  ctx.lineTo(12, 16);
-  ctx.lineTo(7, 20.5);
-  ctx.lineTo(7.5, 16);
-  ctx.lineTo(4, 16);
-  ctx.quadraticCurveTo(2, 16, 2, 14);
-  ctx.lineTo(2, 6);
-  ctx.quadraticCurveTo(2, 4, 4, 4);
-  ctx.fill();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  if (img) {
+    const s = Math.max((r * 2) / img.width, (r * 2) / img.height);
+    ctx.drawImage(img, cx - (img.width * s) / 2, cy - (img.height * s) / 2, img.width * s, img.height * s);
+  } else {
+    ctx.fillStyle = C.red;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.fillStyle = C.white;
+    ctx.font = `600 ${Math.round(r * 1.05)}px ${FONT_SERIF}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fallbackChar, cx, cy + r * 0.06);
+    ctx.textBaseline = 'alphabetic';
+  }
   ctx.restore();
+  ctx.strokeStyle = 'rgba(185, 138, 62, .55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 /* 二维码：白卡 + 红框 + 中心小花（纠错 M，盖 ≤3% 面积安全） */
@@ -174,14 +175,17 @@ function drawQR(ctx, url, cx, top, box) {
   ctx.fill();
 }
 
-/* 底部固定区锚点（从下往上倒排，保证互不重叠） */
+/* 底部固定区锚点：二维码（小）居左，右侧扫码提示 */
 const FOOT = {
-  qrBox: 292,          // 二维码边长
-  qrTop: 1012,         // 二维码顶
-  captionY: 1352,      // 「扫码查看帖子全文」基线
-  siteY: 1388,         // 站点行基线
-  dividerY: 968,       // 花饰分隔线
-  statsY: 900,        // 数据行（♥ 点赞 / 评论）中心
+  dividerY: 1006,
+  qrBox: 220,
+  qrTop: 1040,
+  qrCx: 378,        // 二维码白卡中心 x（整组水平居中：卡 254 + 间距 34 + 文案区 290）
+  textX: 539,       // 右侧文案左缘
+  textMainY: 1136,   // 「扫码进入论坛」基线
+  underlineY: 1154,  // 金色小下划线
+  textSubY: 1198,   // 副文案基线
+  siteY: 1372,      // 站点行基线
 };
 
 async function paint(post, withImage) {
@@ -249,153 +253,158 @@ async function paint(post, withImage) {
   ctx.fillText('佛山英华学校 · 同学之间交流信息', cx, y + 102);
   drawDivider(ctx, cx, y + 138);
 
-  // ---------- 帖子内容（区域：y ~ FOOT.statsY - 28） ----------
+  // ---------- 帖子内容（区域：y ~ FOOT.dividerY - 40） ----------
   const innerX = 108;
   const innerW = W - innerX * 2;
-  const contentBottom = FOOT.statsY - 34;
-  y += 180;
+  const contentBottom = FOOT.dividerY - 40;
+  y = 470;
 
   // 板块胶囊
   ctx.font = `500 26px ${FONT_SANS}`;
   const boardText = post.board_kind === 'confession' ? '表白墙' : (post.board_name || '论坛');
   const bw = ctx.measureText(boardText).width + 56;
   ctx.fillStyle = C.red;
-  rr(ctx, cx - bw / 2, y, bw, 46, 23);
+  rr(ctx, cx - bw / 2, y, bw, 44, 22);
   ctx.fill();
   ctx.fillStyle = C.white;
-  ctx.fillText(boardText, cx, y + 32);
-  y += 80;
+  ctx.fillText(boardText, cx, y + 30);
+  y += 44 + 16;
 
-  // 标题（最多两行，没有标题的帖子取正文开头当标题）
-  const title = String(post.title || post.content || '').trim();
-  ctx.fillStyle = C.ink;
-  ctx.font = `700 46px ${FONT_SERIF}`;
-  const titleLines = title ? wrapText(ctx, title, innerW, 2) : [];
-  for (const line of titleLines) {
-    ctx.fillText(line, cx, y + 44);
-    y += 62;
-  }
-  y += 10;
-
-  // 作者 · 日期（匿名帖只显示匿名代号，绝不带真实身份）
-  const author = post.is_anonymous ? anonAlias(post.id) : (post.author_name || '用户');
-  ctx.fillStyle = C.inkDim;
-  ctx.font = `400 26px ${FONT_SANS}`;
-  ctx.fillText(`${author} · ${fmtDate(post.created_at)}`, cx, y + 24);
-  y += 60;
-
-  // 配图（如有）：与文字摘录互斥，保证不越界
+  // 配图（如有）：内容区底部整宽横幅
   let img = null;
   if (withImage && Array.isArray(post.images) && post.images[0]) {
     img = await loadImage(post.images[0], true);
   }
+  const hasImg = !!img;
+
+  // 作者行（头像 + 名字 + 日期；匿名只显示匿名代号与文字头像）
+  const authorH = 58;
+  const authorTop = hasImg ? contentBottom - 150 - 14 - authorH : contentBottom - 16 - authorH;
+
+  // 面板：标题 + 正文同一块（左侧红线）
+  const title = String(post.title || '').trim();
   const content = String(post.content || '').trim();
-  const titleFromContent = !post.title;
-  let excerptLines = [];
+  const avail = authorTop - 16 - y;
+  const padT = title ? 38 : 34;
+  const padB = 36;
+  let titleMax = title ? (hasImg ? 1 : 2) : 0;
+  ctx.font = `700 42px ${FONT_SERIF}`;
+  while (titleMax > 0 && padT + titleMax * 54 + 12 + padB > avail) titleMax--;
+  const titleLines = titleMax > 0 ? wrapText(ctx, title, innerW - 88, titleMax) : [];
+  const hasTitle = titleLines.length > 0;
+  const exFont = hasTitle ? 30 : 32;
+  const exLineH = hasTitle ? 44 : 48;
+  ctx.font = `400 ${exFont}px ${FONT_SANS}`;
+  let maxEx = Math.floor((avail - padT - padB - (hasTitle ? titleLines.length * 54 + 12 : 0)) / exLineH);
+  if (maxEx < 0) maxEx = 0;
+  const exLines = content ? wrapText(ctx, content, innerW - 88, maxEx) : [];
 
-  if (img && img.height / img.width >= 0.9) {
-    // 竖图太占空间，不进分享卡，走文字
-    img = null;
-  }
-
-  if (img) {
-    const maxImgH = contentBottom - y;
-    const boxH = Math.min(252, maxImgH - 8);
-    if (boxH >= 140) {
-      const boxW = innerW;
-      const scale = Math.max(boxW / img.width, boxH / img.height);
-      ctx.save();
-      ctx.shadowColor = 'rgba(60, 44, 30, .28)';
-      ctx.shadowBlur = 30;
-      ctx.shadowOffsetY = 12;
-      ctx.fillStyle = C.panel;
-      rr(ctx, cx - boxW / 2, y, boxW, boxH, 16);
-      ctx.fill();
-      ctx.restore();
-      ctx.save();
-      rr(ctx, cx - boxW / 2, y, boxW, boxH, 16);
-      ctx.clip();
-      ctx.drawImage(img, cx - boxW / 2 + (boxW - img.width * scale) / 2, y + (boxH - img.height * scale) / 2, img.width * scale, img.height * scale);
-      ctx.restore();
-      ctx.strokeStyle = 'rgba(185, 138, 62, .5)';
-      ctx.lineWidth = 2;
-      rr(ctx, cx - boxW / 2, y, boxW, boxH, 16);
-      ctx.stroke();
-      img = { drawn: true };
-    } else {
-      img = null;
-    }
-  }
-
-  if (!img) {
-    // 文字摘录面板
-    ctx.font = `400 32px ${FONT_SANS}`;
-    const maxPanel = contentBottom - y;
-    let maxLines = titleFromContent ? 6 : 5;
-    const lineH = 52;
-    const panelH = (n) => n * lineH + 56;
-    while (maxLines >= 2 && panelH(maxLines) > maxPanel) maxLines--;
-    if (maxLines < 2) maxLines = 2;
-    excerptLines = wrapText(ctx, content, innerW - 60, maxLines);
-    const panelHeight = excerptLines.length ? panelH(excerptLines.length) : 0;
-    if (panelHeight) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(60, 44, 30, .12)';
-      ctx.shadowBlur = 22;
-      ctx.shadowOffsetY = 8;
-      ctx.fillStyle = C.panel;
-      rr(ctx, innerX, y, innerW, panelHeight, 14);
-      ctx.fill();
-      ctx.restore();
-      ctx.strokeStyle = C.panelLine;
-      ctx.lineWidth = 1.5;
-      rr(ctx, innerX, y, innerW, panelHeight, 14);
-      ctx.stroke();
-      ctx.fillStyle = C.red;
-      rr(ctx, innerX, y, 7, panelHeight, 4);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(185, 138, 62, .55)';
-      ctx.font = `700 92px ${FONT_SERIF}`;
-      ctx.textAlign = 'left';
-      ctx.fillText('『', innerX + 22, y + 86);
-      ctx.textAlign = 'center';
-      ctx.fillText('』', innerX + innerW - 96, y + panelHeight - 18);
+  if (hasTitle || exLines.length) {
+    const panelH = padT + (hasTitle ? titleLines.length * 54 + 12 : 0) + exLines.length * exLineH + padB;
+    ctx.save();
+    ctx.shadowColor = 'rgba(60, 44, 30, .12)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = C.panel;
+    rr(ctx, innerX, y, innerW, panelH, 14);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = C.panelLine;
+    ctx.lineWidth = 1.5;
+    rr(ctx, innerX, y, innerW, panelH, 14);
+    ctx.stroke();
+    ctx.fillStyle = C.red;
+    rr(ctx, innerX, y, 7, panelH, 4);
+    ctx.fill();
+    // 标题（居中，衬线）
+    ctx.fillStyle = C.ink;
+    ctx.font = `700 42px ${FONT_SERIF}`;
+    ctx.textAlign = 'center';
+    titleLines.forEach((ln, i) => {
+      ctx.fillText(ln, cx, y + padT + 40 + i * 54);
+    });
+    // 正文（左对齐）
+    if (exLines.length) {
       ctx.fillStyle = C.inkDim;
-      ctx.font = `400 32px ${FONT_SANS}`;
+      ctx.font = `400 ${exFont}px ${FONT_SANS}`;
       ctx.textAlign = 'left';
-      excerptLines.forEach((line, i) => {
-        ctx.fillText(line, innerX + 96, y + 42 + i * lineH + 8);
+      const exX = innerX + 44;
+      const exY0 = y + padT + (hasTitle ? titleLines.length * 54 + 12 : 0) + exFont * 0.92 + 6;
+      exLines.forEach((ln, i) => {
+        ctx.fillText(ln, exX, exY0 + i * exLineH);
       });
       ctx.textAlign = 'center';
     }
   }
 
-  // ---------- 数据行（固定锚点） ----------
-  const statsY = FOOT.statsY;
-  ctx.fillStyle = C.inkMuted;
-  ctx.font = `500 30px ${FONT_SANS}`;
-  const likeStr = String(post.like_count ?? 0);
-  const cmtStr = String(post.comment_count ?? 0);
-  const likeW = ctx.measureText(likeStr).width;
-  const cmtW = ctx.measureText(cmtStr).width;
-  const groupW = 30 + 12 + likeW + 46 + 30 + 12 + cmtW;
-  let sx = cx - groupW / 2;
-  drawHeart(ctx, sx + 15, statsY - 10, 30, C.red);
-  ctx.fillStyle = C.red;
+  // 作者行
+  const displayName = post.is_anonymous ? anonAlias(post.id) : (post.author_name || '用户');
+  let avatarImg = null;
+  if (!post.is_anonymous && post.author_avatar) {
+    avatarImg = await loadImage(post.author_avatar, true);
+  }
+  const avatarChar = post.is_anonymous ? '匿' : [...String(displayName)][0] || '匿';
+  const midY = authorTop + authorH / 2;
+  const avatarR = 23;
+  ctx.font = `600 27px ${FONT_SANS}`;
+  const nameW = ctx.measureText(displayName).width;
+  ctx.font = `400 23px ${FONT_SANS}`;
+  const dateText = fmtDate(post.created_at);
+  const dateW = ctx.measureText(dateText).width;
+  const dotW = ctx.measureText('·').width;
+  const groupW = avatarR * 2 + 14 + nameW + 16 + dotW + 12 + dateW;
+  const ax = cx - groupW / 2;
+  drawAvatar(ctx, ax + avatarR, midY, avatarR, avatarImg, avatarChar);
   ctx.textAlign = 'left';
-  ctx.fillText(likeStr, sx + 30 + 12, statsY);
-  sx += 30 + 12 + likeW + 46;
-  drawBubble(ctx, sx + 15, statsY - 10, 30, C.green);
-  ctx.fillStyle = C.green;
-  ctx.fillText(cmtStr, sx + 30 + 12, statsY);
+  ctx.fillStyle = C.ink;
+  ctx.font = `600 27px ${FONT_SANS}`;
+  ctx.fillText(displayName, ax + avatarR * 2 + 14, midY + 9);
+  const dotX = ax + avatarR * 2 + 14 + nameW + 16;
+  ctx.fillStyle = C.inkMuted;
+  ctx.font = `400 23px ${FONT_SANS}`;
+  ctx.fillText('·', dotX, midY + 9);
+  ctx.fillText(dateText, dotX + dotW + 12, midY + 9);
   ctx.textAlign = 'center';
 
-  // ---------- 底部：花饰 + 二维码 + 文案 ----------
+  // 配图横幅（cover 裁切）
+  if (hasImg) {
+    const boxH = 150;
+    const boxW = innerW;
+    const scale = Math.max(boxW / img.width, boxH / img.height);
+    const iw = img.width * scale, ih = img.height * scale;
+    ctx.save();
+    ctx.shadowColor = 'rgba(60, 44, 30, .28)';
+    ctx.shadowBlur = 30;
+    ctx.shadowOffsetY = 12;
+    ctx.fillStyle = C.panel;
+    rr(ctx, cx - boxW / 2, contentBottom - boxH, boxW, boxH, 16);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    rr(ctx, cx - boxW / 2, contentBottom - boxH, boxW, boxH, 16);
+    ctx.clip();
+    ctx.drawImage(img, cx - boxW / 2 + (boxW - iw) / 2, contentBottom - boxH + (boxH - ih) / 2, iw, ih);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(185, 138, 62, .5)';
+    ctx.lineWidth = 2;
+    rr(ctx, cx - boxW / 2, contentBottom - boxH, boxW, boxH, 16);
+    ctx.stroke();
+  }
+
+  // ---------- 底部：花饰 + 二维码（左）+ 扫码提示（右）+ 站点行 ----------
   drawDivider(ctx, cx, FOOT.dividerY, 150);
-  drawQR(ctx, shareUrl(post), cx, FOOT.qrTop, FOOT.qrBox);
+  drawQR(ctx, shareUrl(post), FOOT.qrCx, FOOT.qrTop, FOOT.qrBox);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = C.ink;
+  ctx.font = `700 34px ${FONT_SERIF}`;
+  ctx.fillText('扫码进入论坛', FOOT.textX, FOOT.textMainY);
+  ctx.fillStyle = C.gold;
+  rr(ctx, FOOT.textX, FOOT.underlineY, 64, 3, 1.5);
+  ctx.fill();
   ctx.fillStyle = C.inkDim;
-  ctx.font = `500 30px ${FONT_SERIF}`;
-  ctx.fillText('扫码查看帖子全文', cx, FOOT.captionY);
+  ctx.font = `400 25px ${FONT_SANS}`;
+  ctx.fillText('评论点赞更方便', FOOT.textX, FOOT.textSubY);
+  ctx.textAlign = 'center';
   ctx.fillStyle = C.inkMuted;
   ctx.font = `400 24px ${FONT_SANS}`;
   try { ctx.letterSpacing = '3px'; } catch { /* ignore */ }
