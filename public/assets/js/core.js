@@ -945,6 +945,7 @@ export function boardIcon(b) {
 injectSprite();
 initFx();
 initBackTop();
+import './glass.js';
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const root = qs('#modal-root');

@@ -499,10 +499,6 @@ a.post-author:hover { color: var(--accent); }
 .side-board { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: var(--radius-sm); color: var(--text-dim); font-size: 13.5px; }
 .side-board:hover { background: var(--surface-2); color: var(--text); }
 .side-board .count { margin-left: auto; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.site-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
-.site-stats div { text-align: center; }
-.site-stats b { display: block; font-family: var(--font-display); font-size: 20px; line-height: 1.2; }
-.site-stats span { font-size: 11.5px; color: var(--text-muted); }
 
 /* ---------- 投票 ---------- */
 .poll { display: grid; gap: 8px; margin-top: 14px; }
@@ -1293,3 +1289,61 @@ main.page > *:nth-child(3) { animation-delay: .12s; }
 .share-actions { display: flex; gap: 8px; }
 .share-actions .btn { flex: 1; justify-content: center; }
 .share-tip { text-align: center; margin-top: 10px; font-size: 12px; }
+
+/* ---------- v3.8 液态玻璃按钮（青音液态玻璃 3.0.1：微光反光/常驻/磨砂 .44/厚度 .65） ---------- */
+.btn {
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 1px rgba(20, 30, 60, .06);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 46%);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+}
+.btn-primary {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 44%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -2px 4px rgba(20, 30, 60, .12), 0 6px 18px -10px var(--accent);
+}
+.btn-ghost {
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  background: var(--surface-2);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, 0) 52%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34);
+}
+.icon-btn {
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 4px 12px -8px rgba(40, 50, 90, .35);
+}
+[data-theme="glass"] .icon-btn, [data-theme="glass"] .btn-ghost { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+.fb-btn {
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  transition: background .18s, color .18s, transform .18s cubic-bezier(.3, 1.5, .5, 1), box-shadow .2s;
+}
+.fb-btn:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 6px 16px -10px rgba(40, 50, 90, .4); }
+/* 玻璃已挂载时，按压反馈交给镜片物理（微光 + 回弹），关掉原生位移避免叠加 */
+body.qg-on .btn:active { transform: none; }
+body.qg-on .fb-btn:active { transform: none; }
+/* 切换栏交给青音滑动镜片后，选中项底色让位给镜片 */
+body.qg-on .qg-tabs .tab.is-active { background: transparent; color: var(--accent); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .btn, .fb-btn, .icon-btn, .btn:hover, .fb-btn:hover, .icon-btn:hover { transform: none !important; transition: none !important; }
+}
+
+/* ---------- v3.9 保留宿主配色：青音镜片叠加而非替换（恢复被 qglass 基线规则清掉的底色/阴影/悬停） ---------- */
+body.qg-on .qg-host.qg-button.btn { background-color: var(--surface-2); background-image: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 46%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 1px rgba(20, 30, 60, .06); }
+body.qg-on .qg-host.qg-button.btn:hover { background-color: var(--surface-3); }
+body.qg-on .qg-host.qg-button.btn-primary { background-color: var(--accent); background-image: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 44%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -2px 4px rgba(20, 30, 60, .12), 0 6px 18px -10px var(--accent); }
+body.qg-on .qg-host.qg-button.btn-primary:hover { background-color: var(--accent-hover); }
+body.qg-on .qg-host.qg-button.btn-ghost { background-color: var(--surface-2); background-image: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, 0) 52%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34); }
+body.qg-on .qg-host.qg-button.btn-ghost:hover { background-color: var(--surface-3); }
+body.qg-on .qg-host.qg-button.btn-soft { background-color: var(--accent-soft); }
+body.qg-on .qg-host.qg-button.btn-soft:hover { background-color: var(--accent-soft); }
+body.qg-on .qg-host.qg-button.btn-warm { background-color: var(--accent-2-soft); }
+body.qg-on .qg-host.qg-button.btn-danger { background-color: var(--bad-soft); }
+body.qg-on .qg-host.qg-button.icon-btn { background-color: var(--surface); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 4px 12px -8px rgba(40, 50, 90, .35); }
+body.qg-on .qg-host.qg-button.icon-btn:hover { background-color: var(--surface-2); }
+body.qg-on .qg-host.qg-button.fb-btn { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+[data-theme="glass"] body.qg-on .qg-host.qg-button.icon-btn, body.qg-on [data-theme="glass"] .qg-host.qg-button.icon-btn { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }

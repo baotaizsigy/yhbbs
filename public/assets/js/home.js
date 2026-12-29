@@ -1,5 +1,5 @@
 // 广场
-import { sb, boot, qs, esc, avatarHtml, emptyHtml, countUp } from './core.js';
+import { sb, boot, qs, esc, avatarHtml, emptyHtml } from './core.js';
 import { createFeed } from './feed.js';
 
 boot('home', async (ctx) => {
@@ -25,7 +25,11 @@ boot('home', async (ctx) => {
   qs('#feed-tabs').addEventListener('click', (e) => {
     const tab = e.target.closest('.tab');
     if (!tab) return;
-    qs('#feed-tabs').querySelectorAll('.tab').forEach((t) => t.classList.toggle('is-active', t === tab));
+    qs('#feed-tabs').querySelectorAll('.tab').forEach((t) => {
+      const on = t === tab;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-current', on ? 'true' : 'false');
+    });
     feed.setSort(tab.dataset.sort || 'new');
   });
 
@@ -62,15 +66,4 @@ async function loadSide() {
         <span class="count">${b.post_count ?? 0}</span>
       </a>`).join('')
     + `<a class="side-board" href="/confession.html"><span>♡</span><span class="grow">表白墙</span></a>`;
-
-  const stats = qs('#site-stats');
-  if (!stats) return;
-  const { data: st } = await sb.rpc('site_stats');
-  if (st) {
-    stats.innerHTML = `
-      <div><b>${st.users ?? 0}</b><span>同学</span></div>
-      <div><b>${st.posts ?? 0}</b><span>帖子</span></div>
-      <div><b>${st.comments ?? 0}</b><span>评论</span></div>`;
-    stats.querySelectorAll('b').forEach((b) => countUp(b, Number(b.textContent) || 0));
-  }
 }

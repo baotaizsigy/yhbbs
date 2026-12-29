@@ -46,7 +46,11 @@ boot('forum', async (ctx) => {
   qs('#feed-tabs').addEventListener('click', (e) => {
     const tab = e.target.closest('.tab');
     if (!tab) return;
-    qs('#feed-tabs').querySelectorAll('.tab').forEach((t) => t.classList.toggle('is-active', t === tab));
+    qs('#feed-tabs').querySelectorAll('.tab').forEach((t) => {
+      const on = t === tab;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-current', on ? 'true' : 'false');
+    });
     feed.setSort(tab.dataset.sort || 'new');
   });
 
