@@ -175,16 +175,16 @@ function drawQR(ctx, url, cx, top, box) {
   ctx.fill();
 }
 
-/* 底部固定区锚点：二维码（小）居左，右侧扫码提示 */
+/* 底部固定区锚点：二维码（小）居左，右侧扫码提示（间隔拉开） */
 const FOOT = {
-  dividerY: 1006,
-  qrBox: 220,
-  qrTop: 1040,
-  qrCx: 378,        // 二维码白卡中心 x（整组水平居中：卡 254 + 间距 34 + 文案区 290）
-  textX: 539,       // 右侧文案左缘
-  textMainY: 1136,   // 「扫码进入论坛」基线
-  underlineY: 1154,  // 金色小下划线
-  textSubY: 1198,   // 副文案基线
+  dividerY: 1000,
+  qrBox: 190,
+  qrTop: 1044,
+  qrCx: 363,        // 二维码白卡中心 x（整组水平居中：卡 218 + 间距 64 + 文案区）
+  textX: 536,       // 右侧文案左缘
+  textMainY: 1126,   // 「扫码进入论坛」基线
+  underlineY: 1144,  // 金色小下划线
+  textSubY: 1186,   // 副文案基线
   siteY: 1372,      // 站点行基线
 };
 
@@ -268,76 +268,11 @@ async function paint(post, withImage) {
   ctx.fill();
   ctx.fillStyle = C.white;
   ctx.fillText(boardText, cx, y + 30);
-  y += 44 + 16;
+  y += 44 + 24;
 
-  // 配图（如有）：内容区底部整宽横幅
-  let img = null;
-  if (withImage && Array.isArray(post.images) && post.images[0]) {
-    img = await loadImage(post.images[0], true);
-  }
-  const hasImg = !!img;
-
-  // 作者行（头像 + 名字 + 日期；匿名只显示匿名代号与文字头像）
+  // 作者行（头像 + 名字 + 日期；匿名只显示匿名代号与文字头像）——在标题上方
   const authorH = 58;
-  const authorTop = hasImg ? contentBottom - 150 - 14 - authorH : contentBottom - 16 - authorH;
-
-  // 面板：标题 + 正文同一块（左侧红线）
-  const title = String(post.title || '').trim();
-  const content = String(post.content || '').trim();
-  const avail = authorTop - 16 - y;
-  const padT = title ? 38 : 34;
-  const padB = 36;
-  let titleMax = title ? (hasImg ? 1 : 2) : 0;
-  ctx.font = `700 42px ${FONT_SERIF}`;
-  while (titleMax > 0 && padT + titleMax * 54 + 12 + padB > avail) titleMax--;
-  const titleLines = titleMax > 0 ? wrapText(ctx, title, innerW - 88, titleMax) : [];
-  const hasTitle = titleLines.length > 0;
-  const exFont = hasTitle ? 30 : 32;
-  const exLineH = hasTitle ? 44 : 48;
-  ctx.font = `400 ${exFont}px ${FONT_SANS}`;
-  let maxEx = Math.floor((avail - padT - padB - (hasTitle ? titleLines.length * 54 + 12 : 0)) / exLineH);
-  if (maxEx < 0) maxEx = 0;
-  const exLines = content ? wrapText(ctx, content, innerW - 88, maxEx) : [];
-
-  if (hasTitle || exLines.length) {
-    const panelH = padT + (hasTitle ? titleLines.length * 54 + 12 : 0) + exLines.length * exLineH + padB;
-    ctx.save();
-    ctx.shadowColor = 'rgba(60, 44, 30, .12)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 8;
-    ctx.fillStyle = C.panel;
-    rr(ctx, innerX, y, innerW, panelH, 14);
-    ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = C.panelLine;
-    ctx.lineWidth = 1.5;
-    rr(ctx, innerX, y, innerW, panelH, 14);
-    ctx.stroke();
-    ctx.fillStyle = C.red;
-    rr(ctx, innerX, y, 7, panelH, 4);
-    ctx.fill();
-    // 标题（居中，衬线）
-    ctx.fillStyle = C.ink;
-    ctx.font = `700 42px ${FONT_SERIF}`;
-    ctx.textAlign = 'center';
-    titleLines.forEach((ln, i) => {
-      ctx.fillText(ln, cx, y + padT + 40 + i * 54);
-    });
-    // 正文（左对齐）
-    if (exLines.length) {
-      ctx.fillStyle = C.inkDim;
-      ctx.font = `400 ${exFont}px ${FONT_SANS}`;
-      ctx.textAlign = 'left';
-      const exX = innerX + 44;
-      const exY0 = y + padT + (hasTitle ? titleLines.length * 54 + 12 : 0) + exFont * 0.92 + 6;
-      exLines.forEach((ln, i) => {
-        ctx.fillText(ln, exX, exY0 + i * exLineH);
-      });
-      ctx.textAlign = 'center';
-    }
-  }
-
-  // 作者行
+  const authorTop = y;
   const displayName = post.is_anonymous ? anonAlias(post.id) : (post.author_name || '用户');
   let avatarImg = null;
   if (!post.is_anonymous && post.author_avatar) {
@@ -365,6 +300,72 @@ async function paint(post, withImage) {
   ctx.fillText('·', dotX, midY + 9);
   ctx.fillText(dateText, dotX + dotW + 12, midY + 9);
   ctx.textAlign = 'center';
+  y += authorH + 18;
+
+  // 配图（如有）：内容区底部整宽横幅
+  let img = null;
+  if (withImage && Array.isArray(post.images) && post.images[0]) {
+    img = await loadImage(post.images[0], true);
+  }
+  const hasImg = !!img;
+
+  // 面板：标题 + 正文同一块（左侧红线；标题左对齐，与正文同起点）
+  const title = String(post.title || '').trim();
+  const content = String(post.content || '').trim();
+  const panelBottom = hasImg ? contentBottom - 150 - 18 : contentBottom - 16;
+  const avail = panelBottom - y;
+  const padT = title ? 38 : 34;
+  const padB = 36;
+  const exX = innerX + 44;
+  let titleMax = title ? (hasImg ? 1 : 2) : 0;
+  ctx.font = `700 40px ${FONT_SERIF}`;
+  while (titleMax > 0 && padT + titleMax * 52 + 14 + padB > avail) titleMax--;
+  const titleLines = titleMax > 0 ? wrapText(ctx, title, innerW - 88, titleMax) : [];
+  const hasTitle = titleLines.length > 0;
+  const exFont = hasTitle ? 30 : 32;
+  const exLineH = hasTitle ? 44 : 48;
+  ctx.font = `400 ${exFont}px ${FONT_SANS}`;
+  let maxEx = Math.floor((avail - padT - padB - (hasTitle ? titleLines.length * 52 + 14 : 0)) / exLineH);
+  if (maxEx < 0) maxEx = 0;
+  const exLines = content ? wrapText(ctx, content, innerW - 88, maxEx) : [];
+
+  if (hasTitle || exLines.length) {
+    const panelH = padT + (hasTitle ? titleLines.length * 52 + 14 : 0) + exLines.length * exLineH + padB;
+    ctx.save();
+    ctx.shadowColor = 'rgba(60, 44, 30, .12)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = C.panel;
+    rr(ctx, innerX, y, innerW, panelH, 14);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = C.panelLine;
+    ctx.lineWidth = 1.5;
+    rr(ctx, innerX, y, innerW, panelH, 14);
+    ctx.stroke();
+    ctx.fillStyle = C.red;
+    rr(ctx, innerX, y, 7, panelH, 4);
+    ctx.fill();
+    // 标题（左对齐，衬线）
+    ctx.textAlign = 'left';
+    if (hasTitle) {
+      ctx.fillStyle = C.ink;
+      ctx.font = `700 40px ${FONT_SERIF}`;
+      titleLines.forEach((ln, i) => {
+        ctx.fillText(ln, exX, y + padT + 38 + i * 52);
+      });
+    }
+    // 正文（左对齐，与标题同起点）
+    if (exLines.length) {
+      ctx.fillStyle = C.inkDim;
+      ctx.font = `400 ${exFont}px ${FONT_SANS}`;
+      const exY0 = y + padT + (hasTitle ? titleLines.length * 52 + 14 : 0) + exFont * 0.92 + 6;
+      exLines.forEach((ln, i) => {
+        ctx.fillText(ln, exX, exY0 + i * exLineH);
+      });
+    }
+    ctx.textAlign = 'center';
+  }
 
   // 配图横幅（cover 裁切）
   if (hasImg) {
@@ -396,13 +397,13 @@ async function paint(post, withImage) {
   drawQR(ctx, shareUrl(post), FOOT.qrCx, FOOT.qrTop, FOOT.qrBox);
   ctx.textAlign = 'left';
   ctx.fillStyle = C.ink;
-  ctx.font = `700 34px ${FONT_SERIF}`;
+  ctx.font = `700 30px ${FONT_SERIF}`;
   ctx.fillText('扫码进入论坛', FOOT.textX, FOOT.textMainY);
   ctx.fillStyle = C.gold;
-  rr(ctx, FOOT.textX, FOOT.underlineY, 64, 3, 1.5);
+  rr(ctx, FOOT.textX, FOOT.underlineY, 56, 3, 1.5);
   ctx.fill();
   ctx.fillStyle = C.inkDim;
-  ctx.font = `400 25px ${FONT_SANS}`;
+  ctx.font = `400 22px ${FONT_SANS}`;
   ctx.fillText('评论点赞更方便', FOOT.textX, FOOT.textSubY);
   ctx.textAlign = 'center';
   ctx.fillStyle = C.inkMuted;
