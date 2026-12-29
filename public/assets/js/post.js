@@ -4,6 +4,7 @@ import {
   emptyHtml, loadingHtml, anonAlias, isStaff, canPost, accountNoticeHtml, ownerBadge,
   bindPostCardEvents, openReportModal, confirmDialog, loginUrl, heartBurst,
 } from './core.js';
+import { openShareModal } from './share.js';
 
 boot('home', async (ctx) => {
   const id = param('id');
@@ -143,6 +144,7 @@ boot('home', async (ctx) => {
           <span class="spacer"></span>
           <button class="fb-btn" type="button" data-like-post="${esc(p.id)}" id="detail-like" aria-label="点赞">${icon('heart')}<span class="fb-count">${p.like_count ?? 0}</span></button>
           <a class="fb-btn" href="#comments-section" aria-label="评论">${icon('comment')}<span>${p.comment_count ?? 0}</span></a>
+          <button class="fb-btn" type="button" id="btn-share" aria-label="分享">${icon('share')}分享</button>
           ${ctx.user && !own ? `<button class="fb-btn" type="button" data-report-post="${esc(p.id)}" aria-label="举报">${icon('flag')}举报</button>` : ''}
         </div>
         ${(own || staff) ? `<div class="staff-bar">
@@ -158,6 +160,8 @@ boot('home', async (ctx) => {
         .eq('post_id', p.id).eq('user_id', ctx.user.id).maybeSingle();
       if (liked) qs('#detail-like')?.classList.add('is-liked');
     }
+
+    qs('#btn-share')?.addEventListener('click', () => openShareModal(post, ctx));
 
     qs('#btn-delete-post')?.addEventListener('click', async () => {
       if (!(await confirmDialog({ title: '删除帖子', message: '删除后其他同学将看不到这篇帖子。', confirmText: '删除', danger: true }))) return;

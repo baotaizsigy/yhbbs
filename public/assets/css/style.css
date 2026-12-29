@@ -1280,3 +1280,16 @@ main.page > *:nth-child(3) { animation-delay: .12s; }
   .notice-card { padding: 20px 17px 16px; gap: 10px; }
   .notice-title { font-size: 19px; }
 }
+
+/* ---------- v3.6 分享帖子弹窗 ---------- */
+.share-modal { max-width: 384px; }
+.share-preview { position: relative; display: grid; place-items: center; min-height: 180px; margin: 4px 0 14px; }
+.share-preview .spinner { margin: 10px auto 6px; }
+.share-preview img { display: block; width: min(64vw, 268px); border-radius: 14px; border: var(--card-border); box-shadow: var(--shadow-lg); animation: share-card-in .5s cubic-bezier(.2, 1.2, .35, 1) both; transition: transform .25s ease; }
+.share-preview img:hover { transform: translateY(-4px) rotate(-.4deg); }
+@keyframes share-card-in { from { opacity: 0; transform: translateY(16px) scale(.92) rotate(1.2deg); } to { opacity: 1; transform: none; } }
+.share-link-row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+.share-link-input { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text-muted); background: var(--input-bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.share-actions { display: flex; gap: 8px; }
+.share-actions .btn { flex: 1; justify-content: center; }
+.share-tip { text-align: center; margin-top: 10px; font-size: 12px; }

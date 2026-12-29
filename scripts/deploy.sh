@@ -3,11 +3,11 @@
 # 需要环境变量：
 #   CLOUDFLARE_API_TOKEN    （Pages:Edit + Account:Read 权限的 API Token）
 #   CLOUDFLARE_ACCOUNT_ID   （可选；不给时 wrangler 会自动查，但 token 需带 Account:Read）
-#   PAGES_PROJECT           （可选，默认 yinghua-bbs）
+#   PAGES_PROJECT           （可选，默认 yhbbs）
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PROJECT="${PAGES_PROJECT:-yinghua-bbs}"
+PROJECT="${PAGES_PROJECT:-yhbbs}"
 
 if grep -q "YOUR_PROJECT_REF\|YOUR_ANON_KEY" public/assets/js/config.js; then
   echo "✗ public/assets/js/config.js 里还是占位符，先填 Supabase URL / anon key" >&2

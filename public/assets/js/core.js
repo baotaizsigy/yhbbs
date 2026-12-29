@@ -87,6 +87,7 @@ const ICON_PATHS = {
   alert: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  share: '<path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M6 12H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/>',
 };
 
 export function icon(name, size = 16) {
@@ -893,6 +894,7 @@ export function postCardHtml(p, ctx, index = 0) {
       <span class="spacer"></span>
       <button class="fb-btn${p._liked ? ' is-liked' : ''}" data-like-post="${esc(p.id)}" aria-label="点赞">${icon('heart')}<span class="fb-count">${p.like_count ?? 0}</span></button>
       <a class="fb-btn" href="/post.html?id=${esc(p.id)}#comments" aria-label="评论">${icon('comment')}<span>${p.comment_count ?? 0}</span></a>
+      <button class="fb-btn" type="button" data-share-post="${esc(p.id)}" aria-label="分享">${icon('share')}</button>
       ${ctx?.user && !own ? `<button class="fb-btn" data-report-post="${esc(p.id)}" aria-label="举报">${icon('flag')}</button>` : ''}
     </div>
   </article>`;
@@ -902,6 +904,14 @@ export function bindPostCardEvents(root, ctx) {
   if (!root || root.__cardBound) return;
   root.__cardBound = true;
   root.addEventListener('click', async (e) => {
+    const shareBtn = e.target.closest('[data-share-post]');
+    if (shareBtn) {
+      e.preventDefault();
+      // 动态加载分享模块（core 与 share 互相引用会造成循环依赖，点击时再加载）
+      const { sharePostById } = await import('./share.js');
+      sharePostById(shareBtn.dataset.sharePost, ctx);
+      return;
+    }
     const likeBtn = e.target.closest('[data-like-post]');
     if (likeBtn) {
       e.preventDefault();
