@@ -38,8 +38,8 @@ boot('messages', async (ctx) => {
       ? `<img class="bubble-img" src="${esc(m.image_url)}" alt="图片" loading="lazy" data-lightbox="${esc(m.image_url)}">` : '';
     const text = m.content ? `<div class="bubble-text">${esc(m.content)}</div>` : '';
     return `<div class="bubble ${mine ? 'is-me' : 'is-peer'}" data-mid="${esc(m.id)}">
-      <button class="bubble-act" type="button" data-quote="${esc(m.id)}" title="引用这条消息">${icon('reply', 12)}引用</button>
       ${quote}${img}${text}<time datetime="${esc(m.created_at)}" title="${esc(m.created_at)}">${esc(fmtTime(m.created_at))}</time>
+      <button class="bubble-quote-btn" type="button" data-quote="${esc(m.id)}">${icon('reply', 12)}引用</button>
     </div>`;
   }
   function scrollBottom() {
@@ -231,15 +231,40 @@ boot('messages', async (ctx) => {
       sendMessage();
     });
     qs('#msg-attach')?.addEventListener('click', pickImage);
-    // 气泡上的「引用」按钮 + 图片灯箱
+    // 引用交互：手机长按气泡下方弹按钮，电脑右键气泡直接引用
     const thread = qs('#msg-thread');
+    let lpTimer = null;
+    let lastTouchAt = 0;
+    const hideQuoteBtns = () => thread.querySelectorAll('.bubble.open-quote').forEach((b) => b.classList.remove('open-quote'));
+    const quoteBubble = (bubble) => {
+      const m = msgMap.get(bubble.dataset.mid);
+      if (m) { quoteMsg = m; renderQuoteBar(); qs('#msg-input')?.focus(); }
+    };
+    thread.addEventListener('touchstart', (e) => {
+      lastTouchAt = Date.now();
+      const bubble = e.target.closest('.bubble');
+      if (!bubble) return;
+      clearTimeout(lpTimer);
+      lpTimer = setTimeout(() => {
+        hideQuoteBtns();
+        bubble.classList.add('open-quote');
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, 450);
+    }, { passive: true });
+    thread.addEventListener('touchmove', () => { clearTimeout(lpTimer); hideQuoteBtns(); }, { passive: true });
+    thread.addEventListener('touchend', () => { clearTimeout(lpTimer); }, { passive: true });
+    thread.addEventListener('touchcancel', () => { clearTimeout(lpTimer); }, { passive: true });
+    thread.addEventListener('contextmenu', (e) => {
+      const bubble = e.target.closest('.bubble');
+      if (!bubble) return;
+      e.preventDefault();
+      if (Date.now() - lastTouchAt < 800) return; // Android 长按也会触发 contextmenu，交给长按逻辑
+      quoteBubble(bubble);
+    });
     thread.addEventListener('click', (e) => {
       const qBtn = e.target.closest('[data-quote]');
-      if (qBtn) {
-        const m = msgMap.get(qBtn.dataset.quote);
-        if (m) { quoteMsg = m; renderQuoteBar(); qs('#msg-input')?.focus(); }
-        return;
-      }
+      if (qBtn) { hideQuoteBtns(); quoteBubble(qBtn.closest('.bubble')); return; }
+      hideQuoteBtns();
     });
     bindLightbox(thread);
   }
@@ -265,6 +290,7 @@ boot('messages', async (ctx) => {
           <div class="small muted">@${esc(p.username)}</div>
         </div>
       </div>
+      <div class="msg-hint">手机长按 / 电脑右键气泡可引用回复</div>
       <div class="msg-thread" id="msg-thread"></div>
       ${canPost(ctx) ? `<form class="msg-form" id="msg-form">
         <div class="quote-bar" id="quote-bar" hidden></div>
