@@ -1347,3 +1347,40 @@ body.qg-on .qg-host.qg-button.icon-btn { background-color: var(--surface); box-s
 body.qg-on .qg-host.qg-button.icon-btn:hover { background-color: var(--surface-2); }
 body.qg-on .qg-host.qg-button.fb-btn { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
 [data-theme="glass"] body.qg-on .qg-host.qg-button.icon-btn, body.qg-on [data-theme="glass"] .qg-host.qg-button.icon-btn { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+
+/* ---------- v4.0 私信增强：搜索找人 / 引用消息 / 图片消息 ---------- */
+.msg-search-wrap { position: relative; padding: 0 14px 10px; }
+.msg-search-input { width: 100%; box-sizing: border-box; padding: 8px 14px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--input-bg); font-size: 13px; color: var(--text); transition: border-color .18s, box-shadow .18s; }
+.msg-search-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.msg-search-input::-webkit-search-cancel-button { cursor: pointer; }
+.msg-search-results { position: absolute; z-index: 60; top: 40px; left: 14px; right: 14px; background: var(--modal-bg); border: var(--card-border); border-radius: var(--radius); box-shadow: var(--shadow-lg); max-height: 320px; overflow-y: auto; animation: rise .15s ease; }
+.msg-search-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; cursor: pointer; text-align: left; transition: background .15s; }
+.msg-search-item:hover { background: var(--surface-2); }
+.msg-search-main { display: grid; line-height: 1.35; min-width: 0; }
+.msg-search-name { font-weight: 600; font-size: 13.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-search-handle { font-size: 11.5px; color: var(--text-muted); }
+.msg-search-empty { padding: 14px; font-size: 12.5px; color: var(--text-muted); text-align: center; }
+.bubble { position: relative; }
+.bubble-act { position: absolute; top: -18px; right: 4px; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 8px; opacity: 0; transform: translateY(2px); transition: opacity .16s, transform .16s, background .16s; pointer-events: none; }
+.bubble.is-me .bubble-act { right: auto; left: 4px; }
+.bubble:hover .bubble-act, .bubble-act:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
+.bubble-act:hover { color: var(--accent); border-color: var(--accent); }
+@media (hover: none) { .bubble-act { opacity: .75; pointer-events: auto; transform: none; top: -16px; } }
+.bubble-quote { display: flex; align-items: baseline; gap: 5px; max-width: 100%; font-size: 12px; color: var(--text-dim); background: rgba(120, 130, 160, .12); border-left: 2px solid var(--accent); border-radius: 6px; padding: 5px 9px; margin-bottom: 6px; }
+.bubble-quote .icon { flex: none; align-self: center; }
+.bubble-quote span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.bubble-img { display: block; max-width: min(280px, 72vw); max-height: 280px; object-fit: cover; border-radius: 12px; margin-bottom: 4px; cursor: zoom-in; transition: transform .18s ease; }
+.bubble-img:hover { transform: scale(1.015); }
+.bubble-text { white-space: pre-wrap; word-break: break-word; }
+.msg-form-row { display: flex; align-items: flex-end; gap: 8px; }
+.msg-form-row .textarea { flex: 1; min-width: 0; }
+.msg-form-row .icon-btn { flex: none; }
+.quote-bar { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-dim); background: var(--surface-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); padding: 6px 10px; margin-bottom: 8px; }
+.quote-bar .quote-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote-bar #quote-cancel { color: var(--text-muted); padding: 2px; border-radius: 6px; }
+.quote-bar #quote-cancel:hover { color: var(--bad); }
+.attach-bar { position: relative; display: inline-flex; margin-bottom: 8px; }
+.attach-bar img { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.attach-bar #attach-cancel { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; display: grid; place-items: center; font-size: 10px; color: #fff; background: var(--bad); border-radius: 50%; box-shadow: var(--shadow-lg); }
+.msg-attach:disabled { opacity: .6; cursor: wait; }
+@media (prefers-reduced-motion: reduce) { .bubble-act, .bubble-img { transition: none; } .bubble-img:hover { transform: none; } }

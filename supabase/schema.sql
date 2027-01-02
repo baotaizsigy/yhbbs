@@ -109,10 +109,14 @@ create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   sender_id uuid not null references public.profiles(id) on delete cascade,
   receiver_id uuid not null references public.profiles(id) on delete cascade,
-  content text not null check (char_length(content) between 1 and 2000),
+  content text not null default '' check (char_length(content) <= 2000),
+  reply_to_id uuid references public.messages(id) on delete set null,
+  reply_quote text,
+  image_url text,
   created_at timestamptz not null default now(),
   read_at timestamptz,
-  check (sender_id <> receiver_id)
+  check (sender_id <> receiver_id),
+  check (char_length(content) > 0 or image_url is not null)
 );
 create index if not exists messages_pair_idx on public.messages (sender_id, receiver_id, created_at desc);
 create index if not exists messages_receiver_unread_idx on public.messages (receiver_id) where read_at is null;
@@ -580,7 +584,12 @@ language sql stable security definer set search_path = public as $$
   with me as (select auth.uid() as uid),
   pairs as (
     select case when m.sender_id = (select uid from me) then m.receiver_id else m.sender_id end as peer_id,
-           m.content, m.created_at, m.read_at, m.receiver_id
+           case
+             when coalesce(m.image_url, '') <> '' and coalesce(m.content, '') = '' then '[图片]'
+             when coalesce(m.image_url, '') <> '' then m.content || ' [图片]'
+             else m.content
+           end as content,
+           m.created_at, m.read_at, m.receiver_id
     from public.messages m
     where (select uid from me) is not null
       and (m.sender_id = (select uid from me) or m.receiver_id = (select uid from me))

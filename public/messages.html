@@ -31,6 +31,10 @@
         <div class="msg-side-head">
           <h2>会话</h2>
         </div>
+        <div class="msg-search-wrap">
+          <input class="msg-search-input" id="msg-search" type="search" placeholder="搜索同学，直接开聊…" autocomplete="off" maxlength="24">
+          <div class="msg-search-results" id="msg-search-results" hidden></div>
+        </div>
         <div class="msg-list" id="msg-list">
           <div class="loading-wrap"><div class="spinner"></div>加载中…</div>
         </div>
@@ -40,7 +44,7 @@
           <div>
             <div style="font-size: 30px; margin-bottom: 6px">✉</div>
             <div>选择一个会话开始聊天</div>
-            <div class="small muted" style="margin-top: 4px">也可以到对方资料页点「发私信」</div>
+            <div class="small muted" style="margin-top: 4px">在左侧搜索同学的名字，直接开聊</div>
           </div>
         </div>
         <div id="msg-chat" class="msg-chat" hidden></div>

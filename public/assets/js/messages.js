@@ -1,7 +1,7 @@
-// 私信：会话列表 + 聊天窗口 + 轮询新消息
+// 私信：会话列表 + 聊天窗口 + 轮询新消息 + 搜索找人 + 引用消息 + 发送图片
 import {
   sb, boot, qs, esc, param, fmtTime, avatarHtml, icon, toast, accountNoticeHtml,
-  canPost, syncUnreadBadge, loginUrl, getProfileByUsername,
+  canPost, syncUnreadBadge, loginUrl, getProfileByUsername, uploadMedia, bindLightbox,
 } from './core.js';
 
 boot('messages', async (ctx) => {
@@ -19,10 +19,28 @@ boot('messages', async (ctx) => {
   let peer = null;
   let lastAt = null;
   let seen = new Set();
+  let msgMap = new Map();   // id → 消息对象（引用按钮用）
+  let quoteMsg = null;      // 待引用的消息
+  let pendingImage = null;  // 已上传待发送的图片 URL
+  let sending = false;
+
+  const quoteSnapshot = (m) => {
+    const text = (m.content || '').trim();
+    if (text) return text.slice(0, 80) + (text.length > 80 ? '…' : '');
+    return m.image_url ? '[图片]' : '[消息]';
+  };
 
   function bubbleHtml(m) {
     const mine = m.sender_id === ctx.user.id;
-    return `<div class="bubble ${mine ? 'is-me' : 'is-peer'}">${esc(m.content)}<time datetime="${esc(m.created_at)}" title="${esc(m.created_at)}">${esc(fmtTime(m.created_at))}</time></div>`;
+    const quote = m.reply_quote
+      ? `<div class="bubble-quote">${icon('reply', 12)}<span title="${esc(m.reply_quote)}">${esc(m.reply_quote)}</span></div>` : '';
+    const img = m.image_url
+      ? `<img class="bubble-img" src="${esc(m.image_url)}" alt="图片" loading="lazy" data-lightbox="${esc(m.image_url)}">` : '';
+    const text = m.content ? `<div class="bubble-text">${esc(m.content)}</div>` : '';
+    return `<div class="bubble ${mine ? 'is-me' : 'is-peer'}" data-mid="${esc(m.id)}">
+      <button class="bubble-act" type="button" data-quote="${esc(m.id)}" title="引用这条消息">${icon('reply', 12)}引用</button>
+      ${quote}${img}${text}<time datetime="${esc(m.created_at)}" title="${esc(m.created_at)}">${esc(fmtTime(m.created_at))}</time>
+    </div>`;
   }
   function scrollBottom() {
     requestAnimationFrame(() => {
@@ -33,7 +51,7 @@ boot('messages', async (ctx) => {
 
   function renderConvs() {
     if (!convs.length) {
-      listEl.innerHTML = '<div class="empty" style="padding:28px 12px"><b>还没有私信</b><span>去对方资料页点「发私信」</span></div>';
+      listEl.innerHTML = '<div class="empty" style="padding:28px 12px"><b>还没有私信</b><span>用上方搜索框找到同学，直接开聊</span></div>';
       return;
     }
     listEl.innerHTML = convs.map((c) => {
@@ -67,6 +85,10 @@ boot('messages', async (ctx) => {
     }
   }
 
+  function rememberMsgs(list) {
+    list.forEach((m) => msgMap.set(m.id, m));
+  }
+
   async function loadMessages(replace) {
     if (!peer) return;
     const thread = qs('#msg-thread');
@@ -88,6 +110,8 @@ boot('messages', async (ctx) => {
 
     if (replace) {
       seen = new Set(msgs.map((m) => m.id));
+      msgMap = new Map();
+      rememberMsgs(msgs);
       thread.innerHTML = msgs.length
         ? msgs.map(bubbleHtml).join('')
         : '<div class="msg-empty" style="min-height:200px"><div>还没有消息，打个招呼吧 👋</div></div>';
@@ -99,6 +123,7 @@ boot('messages', async (ctx) => {
     const fresh = msgs.filter((m) => !seen.has(m.id));
     if (!fresh.length) return;
     fresh.forEach((m) => seen.add(m.id));
+    rememberMsgs(fresh);
     const emptyTip = thread.querySelector('.msg-empty');
     if (emptyTip) emptyTip.remove();
     thread.insertAdjacentHTML('beforeend', fresh.map(bubbleHtml).join(''));
@@ -107,32 +132,84 @@ boot('messages', async (ctx) => {
     if (fresh.some((m) => m.receiver_id === me)) markRead();
   }
 
+  function renderQuoteBar() {
+    const bar = qs('#quote-bar');
+    if (!bar) return;
+    if (!quoteMsg) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    bar.innerHTML = `${icon('reply', 13)}<span class="quote-bar-text">${esc(quoteSnapshot(quoteMsg))}</span><button type="button" id="quote-cancel" aria-label="取消引用">${icon('close', 12)}</button>`;
+    qs('#quote-cancel')?.addEventListener('click', () => { quoteMsg = null; renderQuoteBar(); });
+  }
+
+  function renderAttachBar() {
+    const bar = qs('#attach-bar');
+    if (!bar) return;
+    if (!pendingImage) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    bar.innerHTML = `<img src="${esc(pendingImage)}" alt="待发送图片预览"><button type="button" id="attach-cancel" aria-label="移除图片">${icon('close', 12)}</button>`;
+    qs('#attach-cancel')?.addEventListener('click', () => { pendingImage = null; renderAttachBar(); });
+  }
+
   async function sendMessage() {
     const input = qs('#msg-input');
-    if (!input || !peer) return;
+    if (!input || !peer || sending) return;
     const content = input.value.trim();
-    if (!content) return;
+    if (!content && !pendingImage) return;
     if (!canPost(ctx)) { toast('账号暂不可用，无法发送', 'warn'); return; }
     const btn = qs('#msg-send');
     if (btn) btn.disabled = true;
-    const { data: msg, error } = await sb.from('messages').insert({
+    sending = true;
+    const payload = {
       sender_id: ctx.user.id,
       receiver_id: peer.id,
       content,
-    }).select('*').single();
+      ...(quoteMsg ? { reply_to_id: quoteMsg.id, reply_quote: quoteSnapshot(quoteMsg) } : {}),
+      ...(pendingImage ? { image_url: pendingImage } : {}),
+    };
+    const { data: msg, error } = await sb.from('messages').insert(payload).select('*').single();
+    sending = false;
     if (btn) btn.disabled = false;
     if (error) { toast(error.message || '发送失败', 'error'); return; }
 
     input.value = '';
     input.style.height = '42px';
+    quoteMsg = null;
+    pendingImage = null;
+    renderQuoteBar();
+    renderAttachBar();
     const thread = qs('#msg-thread');
     const emptyTip = thread.querySelector('.msg-empty');
     if (emptyTip) emptyTip.remove();
     seen.add(msg.id);
+    rememberMsgs([msg]);
     thread.insertAdjacentHTML('beforeend', bubbleHtml(msg));
     lastAt = msg.created_at;
     scrollBottom();
     loadConversations();
+  }
+
+  async function pickImage() {
+    const fileEl = qs('#msg-file');
+    if (!fileEl) return;
+    fileEl.value = '';
+    fileEl.click();
+    fileEl.onchange = async () => {
+      const file = fileEl.files && fileEl.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) { toast('只能发送图片', 'warn'); return; }
+      if (file.size > 25 * 1024 * 1024) { toast('图片不能超过 25MB', 'warn'); return; }
+      const attachBtn = qs('#msg-attach');
+      const oldHtml = attachBtn ? attachBtn.innerHTML : '';
+      if (attachBtn) { attachBtn.disabled = true; attachBtn.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-width:2px;margin:0"></span>'; }
+      try {
+        pendingImage = await uploadMedia(file, ctx);
+        renderAttachBar();
+      } catch (e) {
+        toast(e?.message || '图片上传失败', 'error');
+      } finally {
+        if (attachBtn) { attachBtn.disabled = false; attachBtn.innerHTML = oldHtml; }
+      }
+    };
   }
 
   function bindForm() {
@@ -153,12 +230,27 @@ boot('messages', async (ctx) => {
       e.preventDefault();
       sendMessage();
     });
+    qs('#msg-attach')?.addEventListener('click', pickImage);
+    // 气泡上的「引用」按钮 + 图片灯箱
+    const thread = qs('#msg-thread');
+    thread.addEventListener('click', (e) => {
+      const qBtn = e.target.closest('[data-quote]');
+      if (qBtn) {
+        const m = msgMap.get(qBtn.dataset.quote);
+        if (m) { quoteMsg = m; renderQuoteBar(); qs('#msg-input')?.focus(); }
+        return;
+      }
+    });
+    bindLightbox(thread);
   }
 
   async function openPeer(p) {
     peer = p;
     lastAt = null;
     seen = new Set();
+    msgMap = new Map();
+    quoteMsg = null;
+    pendingImage = null;
     renderConvs();
     layout.classList.add('is-chat-open');
     emptyEl.hidden = true;
@@ -175,8 +267,14 @@ boot('messages', async (ctx) => {
       </div>
       <div class="msg-thread" id="msg-thread"></div>
       ${canPost(ctx) ? `<form class="msg-form" id="msg-form">
-        <textarea class="textarea" id="msg-input" maxlength="2000" rows="1" placeholder="写点消息…（Enter 发送，Shift+Enter 换行）"></textarea>
-        <button class="btn btn-primary" type="submit" id="msg-send" aria-label="发送">${icon('send')}发送</button>
+        <div class="quote-bar" id="quote-bar" hidden></div>
+        <div class="attach-bar" id="attach-bar" hidden></div>
+        <div class="msg-form-row">
+          <button class="icon-btn msg-attach" type="button" id="msg-attach" aria-label="发送图片" title="发送图片">${icon('image')}</button>
+          <textarea class="textarea" id="msg-input" maxlength="2000" rows="1" placeholder="写点消息…（Enter 发送，Shift+Enter 换行）"></textarea>
+          <button class="btn btn-primary" type="submit" id="msg-send" aria-label="发送">${icon('send')}发送</button>
+        </div>
+        <input type="file" id="msg-file" accept="image/*" hidden>
       </form>` : ''}`;
     qs('#msg-back')?.addEventListener('click', () => {
       layout.classList.remove('is-chat-open');
@@ -202,6 +300,61 @@ boot('messages', async (ctx) => {
     }
     if (!p) { toast('用户不存在', 'error'); return; }
     await openPeer(p);
+  }
+
+  /* ---------- 侧栏搜索找人 ---------- */
+  let searchTimer = null;
+  const searchInput = qs('#msg-search');
+  const searchResults = qs('#msg-search-results');
+  function hideSearch() { if (searchResults) searchResults.hidden = true; }
+  async function doSearch(kw) {
+    const clean = kw.replace(/[,()'"%\\]/g, ' ').trim();
+    if (!clean || !searchResults) { hideSearch(); return; }
+    try {
+      const { data, error } = await sb.from('profiles')
+        .select('id,username,display_name,avatar_url')
+        .or(`username.ilike.%${clean}%,display_name.ilike.%${clean}%`)
+        .eq('approved', true)
+        .neq('id', ctx.user.id)
+        .limit(8);
+      if (error) throw error;
+      const users = data || [];
+      searchResults.hidden = false;
+      searchResults.innerHTML = users.length
+        ? users.map((u) => `
+          <button class="msg-search-item" type="button" data-open="${esc(u.username)}">
+            ${avatarHtml(u, 32)}
+            <span class="msg-search-main">
+              <span class="msg-search-name">${esc(u.display_name || u.username)}</span>
+              <span class="msg-search-handle">@${esc(u.username)}</span>
+            </span>
+          </button>`).join('')
+        : '<div class="msg-search-empty">没找到这位同学，换个关键词试试</div>';
+    } catch { hideSearch(); }
+  }
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      const kw = searchInput.value.trim();
+      if (!kw) { hideSearch(); return; }
+      searchTimer = setTimeout(() => doSearch(kw), 280);
+    });
+    searchInput.addEventListener('focus', () => {
+      if (searchInput.value.trim() && searchResults && !searchResults.hidden) return;
+      if (searchInput.value.trim()) doSearch(searchInput.value.trim());
+    });
+    document.addEventListener('click', (e) => {
+      if (searchResults && !searchResults.contains(e.target) && e.target !== searchInput) hideSearch();
+    });
+  }
+  if (searchResults) {
+    searchResults.addEventListener('click', (e) => {
+      const item = e.target.closest('[data-open]');
+      if (!item) return;
+      hideSearch();
+      if (searchInput) searchInput.value = '';
+      openByUsername(item.dataset.open);
+    });
   }
 
   listEl.addEventListener('click', (e) => {
