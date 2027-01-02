@@ -30,17 +30,15 @@ boot('messages', async (ctx) => {
     return m.image_url ? '[图片]' : '[消息]';
   };
 
-  function bubbleHtml(m) {
+  function bubbleHtml(m, idx = 0) {
     const mine = m.sender_id === ctx.user.id;
     const quote = m.reply_quote
       ? `<div class="bubble-quote">${icon('reply', 12)}<span title="${esc(m.reply_quote)}">${esc(m.reply_quote)}</span></div>` : '';
     const img = m.image_url
       ? `<img class="bubble-img" src="${esc(m.image_url)}" alt="图片" loading="lazy" data-lightbox="${esc(m.image_url)}">` : '';
     const text = m.content ? `<div class="bubble-text">${esc(m.content)}</div>` : '';
-    return `<div class="bubble ${mine ? 'is-me' : 'is-peer'}" data-mid="${esc(m.id)}">
-      ${quote}${img}${text}<time datetime="${esc(m.created_at)}" title="${esc(m.created_at)}">${esc(fmtTime(m.created_at))}</time>
-      <button class="bubble-quote-btn" type="button" data-quote="${esc(m.id)}">${icon('reply', 12)}引用</button>
-    </div>`;
+    const time = `<time datetime="${esc(m.created_at)}" title="${esc(m.created_at)}">${esc(fmtTime(m.created_at))}</time>`;
+    return `<div class="bubble-row ${mine ? 'is-me' : 'is-peer'}" style="--i:${idx}"><div class="bubble ${mine ? 'is-me' : 'is-peer'}" data-mid="${esc(m.id)}">${quote}${img}${text}${time}</div><button class="bubble-quote-btn" type="button" data-quote="${esc(m.id)}" aria-label="引用这条消息">${icon('reply', 12)}引用</button></div>`;
   }
   function scrollBottom() {
     requestAnimationFrame(() => {
@@ -49,15 +47,19 @@ boot('messages', async (ctx) => {
     });
   }
 
+  let convsSig = '';
   function renderConvs() {
+    const sig = JSON.stringify([peer && peer.id, convs.map((c) => [c.peer_id, c.peer_username, c.peer_display_name, c.peer_avatar_url, c.last_at, c.last_content, c.unread])]);
+    if (sig === convsSig) return;
+    convsSig = sig;
     if (!convs.length) {
       listEl.innerHTML = '<div class="empty" style="padding:28px 12px"><b>还没有私信</b><span>用上方搜索框找到同学，直接开聊</span></div>';
       return;
     }
-    listEl.innerHTML = convs.map((c) => {
+    listEl.innerHTML = convs.map((c, i) => {
       const name = c.peer_display_name || c.peer_username;
       const active = peer && peer.id === c.peer_id;
-      return `<button class="msg-item${active ? ' is-active' : ''}" type="button" data-peer="${esc(c.peer_username)}">
+      return `<button class="msg-item${active ? ' is-active' : ''}" type="button" data-peer="${esc(c.peer_username)}" style="--i:${i}">
         ${avatarHtml({ display_name: name, avatar_url: c.peer_avatar_url }, 38)}
         <span class="msg-item-main">
           <span class="msg-item-top"><span class="msg-item-name">${esc(name)}</span><time>${esc(fmtTime(c.last_at))}</time></span>
@@ -113,7 +115,7 @@ boot('messages', async (ctx) => {
       msgMap = new Map();
       rememberMsgs(msgs);
       thread.innerHTML = msgs.length
-        ? msgs.map(bubbleHtml).join('')
+        ? msgs.map((m, i) => bubbleHtml(m, i)).join('')
         : '<div class="msg-empty" style="min-height:200px"><div>还没有消息，打个招呼吧 👋</div></div>';
       if (msgs.length) lastAt = msgs[msgs.length - 1].created_at;
       scrollBottom();
@@ -126,7 +128,7 @@ boot('messages', async (ctx) => {
     rememberMsgs(fresh);
     const emptyTip = thread.querySelector('.msg-empty');
     if (emptyTip) emptyTip.remove();
-    thread.insertAdjacentHTML('beforeend', fresh.map(bubbleHtml).join(''));
+    thread.insertAdjacentHTML('beforeend', fresh.map((m, i) => bubbleHtml(m, i)).join(''));
     lastAt = fresh[fresh.length - 1].created_at;
     scrollBottom();
     if (fresh.some((m) => m.receiver_id === me)) markRead();
@@ -231,13 +233,13 @@ boot('messages', async (ctx) => {
       sendMessage();
     });
     qs('#msg-attach')?.addEventListener('click', pickImage);
-    // 引用交互：手机长按气泡下方弹按钮，电脑右键气泡直接引用
+    // 引用交互：手机长按气泡在右侧弹引用按钮，电脑右键气泡直接引用
     const thread = qs('#msg-thread');
     let lpTimer = null;
     let lastTouchAt = 0;
-    const hideQuoteBtns = () => thread.querySelectorAll('.bubble.open-quote').forEach((b) => b.classList.remove('open-quote'));
-    const quoteBubble = (bubble) => {
-      const m = msgMap.get(bubble.dataset.mid);
+    const hideQuoteBtns = () => thread.querySelectorAll('.bubble-row.open-quote').forEach((r) => r.classList.remove('open-quote'));
+    const quoteById = (id) => {
+      const m = msgMap.get(id);
       if (m) { quoteMsg = m; renderQuoteBar(); qs('#msg-input')?.focus(); }
     };
     thread.addEventListener('touchstart', (e) => {
@@ -247,7 +249,7 @@ boot('messages', async (ctx) => {
       clearTimeout(lpTimer);
       lpTimer = setTimeout(() => {
         hideQuoteBtns();
-        bubble.classList.add('open-quote');
+        bubble.closest('.bubble-row')?.classList.add('open-quote');
         if (navigator.vibrate) navigator.vibrate(15);
       }, 450);
     }, { passive: true });
@@ -259,11 +261,11 @@ boot('messages', async (ctx) => {
       if (!bubble) return;
       e.preventDefault();
       if (Date.now() - lastTouchAt < 800) return; // Android 长按也会触发 contextmenu，交给长按逻辑
-      quoteBubble(bubble);
+      quoteById(bubble.dataset.mid);
     });
     thread.addEventListener('click', (e) => {
       const qBtn = e.target.closest('[data-quote]');
-      if (qBtn) { hideQuoteBtns(); quoteBubble(qBtn.closest('.bubble')); return; }
+      if (qBtn) { hideQuoteBtns(); quoteById(qBtn.dataset.quote); return; }
       hideQuoteBtns();
     });
     bindLightbox(thread);
@@ -347,8 +349,8 @@ boot('messages', async (ctx) => {
       const users = data || [];
       searchResults.hidden = false;
       searchResults.innerHTML = users.length
-        ? users.map((u) => `
-          <button class="msg-search-item" type="button" data-open="${esc(u.username)}">
+        ? users.map((u, i) => `
+          <button class="msg-search-item" type="button" data-open="${esc(u.username)}" style="--i:${i}">
             ${avatarHtml(u, 32)}
             <span class="msg-search-main">
               <span class="msg-search-name">${esc(u.display_name || u.username)}</span>
